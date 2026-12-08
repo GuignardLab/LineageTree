@@ -10,7 +10,6 @@ you trust.
 
 from __future__ import annotations
 
-import binarymeshformat as bmf
 import csv
 import os
 import pickle as pkl
@@ -19,6 +18,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from warnings import warn
 
+import binarymeshformat as bmf
 import numpy as np
 from micromastodonreader import MicroMastodonReader
 
@@ -411,7 +411,7 @@ def read_from_ASTEC(
     else:
         tmp_data = _read_from_ASTEC_pkl(file_path, eigen)
 
-    # make sure these are all named liked they are in tmp_data (or change dictionary above)
+    # make sure these are all named liked they are in tmp_data (or change dictionary above)  # noqa: E501
     properties = {}
     if "cell_volume" in tmp_data:
         properties["volume"] = {}
@@ -470,7 +470,7 @@ def read_from_ASTEC(
         if n in lt:
             successor[new_id] = [pkl2lT[ni] for ni in lt[n] if ni in pkl2lT]
 
-    # do this in the end of the process, skip lineage tree and whatever is stored already
+    # do this in the end of the process, skip lineage tree and whatever is stored already  # noqa: E501
     discard = {
         "cell_volume",  # already stored
         "cell_fate",  # already stored
@@ -486,7 +486,7 @@ def read_from_ASTEC(
     for prop_name, prop_values in tmp_data.items():
         if prop_name not in discard and isinstance(prop_values, dict):
             dictionary = {pkl2lT.get(k, -1): v for k, v in prop_values.items()}
-            # is it a regular dictionary or a dictionary with dictionaries inside?
+            # is it a regular dictionary or a dictionary with dictionaries inside?  # noqa: E501
             for key, value in dictionary.items():
                 if isinstance(value, dict):
                     # rename all ids from old to new
@@ -990,21 +990,20 @@ def read_from_mastodon(
     predecessor = {}
     labels, labels_name = {}, []
 
-    for succ, pred in zip(links[:, 1], links[:, 0]):
+    for succ, pred in zip(links[:, 1], links[:, 0], strict=False):
+        if int(succ) == int(pred):
+            continue
         predecessor[int(succ)] = int(pred)
 
     _, properties, _ = mr.read_tags()
 
     if isinstance(tag_set, str) and tag_set in properties:
         labels = properties[tag_set]
-    elif 0 < len(properties):
+    elif 0 < len(properties):  # noqa: SIM300
         labels_name, labels = next(iter(properties.items()))
 
     if not name:
-        if isinstance(path, Path):
-            tmp_name = path.stem
-        else:
-            tmp_name = Path(path).stem
+        tmp_name = path.stem if isinstance(path, Path) else Path(path).stem
         if name == "":
             warn(f"Name set to default {tmp_name}", stacklevel=2)
         name = tmp_name
@@ -1248,6 +1247,7 @@ def read_from_swc(swc_path: Path | str) -> LineageTree:
     )
 
 
+# Loaders by file extension (lower case), then by description.
 LOADERS = {  # put all formats in smaller case
     "bmf": {
         "BMF loader": read_from_bmf,
@@ -1260,7 +1260,8 @@ LOADERS = {  # put all formats in smaller case
         "Binary loader": read_from_binary,
     },
     "xml": {
-        # "TGMM XML loader": read_from_tgmm_xml, # commented out because it requires a specific file format
+        # "TGMM XML loader": read_from_tgmm_xml,
+        # # commented out because it requires a specific file format
         "MaMuT XML loader": read_from_mamut_xml,
         "ASTEC XML loader": read_from_ASTEC,
     },
@@ -1279,4 +1280,3 @@ LOADERS = {  # put all formats in smaller case
         "Neurons format": read_from_swc,
     },
 }
-"""Loaders by file extension (lower case), then by description."""

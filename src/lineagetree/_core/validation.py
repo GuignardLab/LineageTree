@@ -30,7 +30,7 @@ class TreeValidator:
         set of int
             The set of all nodes visited during the traversal (the connected
             component of `n`).
-        """
+        """  # noqa: E501
         to_do = [n]
         no_cycle = True
         already_done = set()
@@ -39,6 +39,7 @@ class TreeValidator:
             if current not in already_done:
                 already_done.add(current)
             else:
+                print(f"Found cycle at node: `{current}`")
                 no_cycle = False
             to_do.extend(self.tree._successor[current])
         to_do = list(self.tree._predecessor[n])
@@ -47,6 +48,7 @@ class TreeValidator:
             if current not in already_done:
                 already_done.add(current)
             else:
+                print(f"Found cycle at node: `{current}`")
                 no_cycle = False
             to_do.extend(self.tree._predecessor[current])
         return not no_cycle, already_done
