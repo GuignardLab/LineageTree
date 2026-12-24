@@ -18,7 +18,11 @@ the code that the notebook would otherwise repeat:
 - for ``phallusia_tissue_time_variability.ipynb``: tables of pairwise
   differences for each measure, confidence intervals from resampled
   embryos, a model that separates the effects of tissue, time and cell
-  size, and the figures of that notebook.
+  size, and the figures of that notebook;
+- for ``phallusia_showcase_figures.ipynb``: twenty figures sized for slides,
+  each with one message, of increasing analytical complexity;
+- for ``phallusia_showcase_figures_2.ipynb``: twelve more such figures, on
+  other measures and analyses.
 """
 
 import re
@@ -5411,3 +5415,4207 @@ def sister_swaps(manager, alignment, reference_time, embryos):
             "to sister",
         ],
     )
+
+
+# --------------------------------------------------------------------------
+# Showcase figures
+# --------------------------------------------------------------------------
+
+SHOWCASE_SIZE = (13.33, 7.5)
+SHOWCASE_NOTE = "Phallusia mammillata, Guignard et al. 2020"
+_ARROW = "\N{RIGHTWARDS ARROW}"
+_MINUS = "\N{MINUS SIGN}"
+_BLUE = RECAP_COLORS["between embryos"]
+_ORANGE = RECAP_COLORS["left/right"]
+_GRAY = RECAP_COLORS["reference"]
+_NAVY = "#0f3f7a"
+# Numbers of cells crossed within 2 to 4 minutes by all the aligned embryos
+_STAGES = (94, 150, 184)
+
+
+def _showcase_style():
+    """Matplotlib settings of the showcase figures.
+
+    Returns
+    -------
+    dict
+        The settings of the recap figures (see ``_recap_style``), with text
+        sizes that hold on a slide: the figures are as large as a slide, so
+        these are the sizes seen when they are inserted at 100%.
+    """
+    return {
+        **_recap_style(),
+        "font.size": 20,
+        "axes.labelsize": 20,
+        "xtick.labelsize": 18,
+        "ytick.labelsize": 18,
+        "axes.linewidth": 1.2,
+        "grid.linewidth": 1,
+        "xtick.major.size": 5,
+        "ytick.major.size": 5,
+        "lines.linewidth": 2.8,
+    }
+
+
+def _showcase_canvas(title, subtitle):
+    """Create a showcase figure: one message, as large as a 16:9 slide.
+
+    Parameters
+    ----------
+    title : str
+        The message of the figure.
+    subtitle : str
+        What the figure shows, in a few words.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    matplotlib.axes.Axes
+        Axes that cover the whole figure, without a frame, in inches from
+        its lower left corner: a circle drawn on them stays a circle.
+    """
+    import matplotlib.pyplot as plt
+
+    fig = plt.figure(figsize=SHOWCASE_SIZE)
+    ax = fig.add_axes((0, 0, 1, 1))
+    ax.set(xlim=(0, SHOWCASE_SIZE[0]), ylim=(0, SHOWCASE_SIZE[1]))
+    ax.axis("off")
+    _write(ax, 0.45, 7.08, title, 36, weight="bold", va="top")
+    _write(ax, 0.45, 6.42, subtitle, 21, color=_INK["secondary"], va="top")
+    _write(
+        ax,
+        12.95,
+        0.14,
+        SHOWCASE_NOTE,
+        12,
+        color=_INK["muted"],
+        ha="right",
+        va="bottom",
+        style="italic",
+    )
+    return fig, ax
+
+
+def _showcase_axes(fig, left, bottom, width, height):
+    """Add axes to a showcase figure, placed in inches.
+
+    Parameters
+    ----------
+    fig : matplotlib.figure.Figure
+        The figure.
+    left, bottom, width, height : float
+        The position of the axes, in inches from the lower left corner.
+
+    Returns
+    -------
+    matplotlib.axes.Axes
+        The axes.
+    """
+    w, h = SHOWCASE_SIZE
+    return fig.add_axes((left / w, bottom / h, width / w, height / h))
+
+
+def _write(ax, x, y, text, size=20, color=None, weight="normal", **options):
+    """Write text on a showcase figure.
+
+    Parameters
+    ----------
+    ax : matplotlib.axes.Axes
+        The axes.
+    x, y : float
+        Where to write, in data coordinates.
+    text : str
+        The text.
+    size : float, default=20
+        Its size, in points.
+    color : str, optional
+        Its colour; the primary ink by default.
+    weight : str, default="normal"
+        Its weight.
+    **options
+        Passed to ``Axes.text``.
+    """
+    options.setdefault("va", "center")
+    ax.text(
+        x,
+        y,
+        text,
+        fontsize=size,
+        color=color or _INK["primary"],
+        fontweight=weight,
+        **options,
+    )
+
+
+def _ramp(*colors):
+    """Build a colour map from a list of colours.
+
+    Parameters
+    ----------
+    *colors : str
+        The colours, from low to high.
+
+    Returns
+    -------
+    matplotlib.colors.LinearSegmentedColormap
+        The colour map.
+    """
+    from matplotlib.colors import LinearSegmentedColormap
+
+    return LinearSegmentedColormap.from_list("showcase", list(colors))
+
+
+def save_figures(figures, folder, formats=("png", "pdf", "svg")):
+    """Write figures to files, with text that stays editable.
+
+    Parameters
+    ----------
+    figures : dict of {str: matplotlib.figure.Figure}
+        The name of each file, without its extension, and the figure.
+    folder : str or pathlib.Path
+        The folder, created if needed.
+    formats : sequence of str, default=("png", "pdf", "svg")
+        The formats written.
+    """
+    import matplotlib.pyplot as plt
+
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    settings = {"pdf.fonttype": 42, "svg.fonttype": "none"}
+    with plt.rc_context(settings):
+        for name, figure in figures.items():
+            for suffix in formats:
+                figure.savefig(folder / f"{name}.{suffix}", dpi=200)
+
+
+# Level 1: counting cells
+
+
+def _cell_ramp():
+    """Colours of the lanes of cells of figures 1 and 2.
+
+    Returns
+    -------
+    matplotlib.colors.ListedColormap
+        One colour per band of stages.
+    matplotlib.colors.BoundaryNorm
+        The numbers of cells that separate the bands (see ``_STAGES``): they
+        are crossed during a wave of divisions, within minutes in all the
+        embryos, whereas the plateaus between them can last.
+    """
+    from matplotlib.colors import BoundaryNorm, ListedColormap
+
+    colors = ListedColormap(["#cfe2f6", "#8fbdf0", _BLUE, _NAVY])
+    return colors, BoundaryNorm([0, *_STAGES, 10000], 4)
+
+
+def _lane(ax, x, y, values, height):
+    """Draw a horizontal strip of colours, one per time point.
+
+    Parameters
+    ----------
+    ax : matplotlib.axes.Axes
+        The axes.
+    x : array-like
+        The edges of the time points: one more value than ``values``.
+    y : float
+        The bottom of the strip.
+    values : array-like
+        The number of cells at each time point.
+    height : float
+        The height of the strip.
+    """
+    ramp, norm = _cell_ramp()
+    ax.pcolormesh(
+        np.asarray(x, dtype=float),
+        [y, y + height],
+        np.asarray(values, dtype=float)[None, :],
+        cmap=ramp,
+        norm=norm,
+        rasterized=True,
+    )
+
+
+def showcase_pace(counts, embryos, start=76, stop=210, interval=2.0):
+    """Showcase figure: the embryos go through the stages at different speeds.
+
+    Each embryo is a lane that gets darker as it gains cells, and that ends
+    when the embryo reaches the last stage.
+
+    Parameters
+    ----------
+    counts : dict of {str: pandas.Series}
+        Number of cells of each embryo at each time point of its movie (see
+        ``cell_counts``).
+    embryos : list of str
+        The embryos shown.
+    start, stop : int, default=76, 210
+        The two stages compared, as numbers of cells.
+    interval : float, default=2.0
+        Minutes between two time points of the movies.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+
+    lanes = {}
+    for e in embryos:
+        c = counts[e]
+        first = c[c >= start].index[0]
+        last = c[c >= stop].index[0]
+        lanes[e] = c[(c.index >= first) & (c.index < last)].values
+    order = sorted(lanes, key=lambda e: len(lanes[e]))
+    minutes = {e: len(lanes[e]) * interval for e in order}
+    left, scale = 0.45, 10.9 / minutes[order[-1]]
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "Embryos develop at different speeds",
+            f"Cell number in {len(embryos)} embryos: darker = more cells",
+        )
+        _write(ax, left, 5.42, f"{start} cells", 20, weight="bold", ha="left")
+        for row, e in enumerate(order):
+            y = 4.56 - row * 0.67
+            x = left + np.arange(len(lanes[e]) + 1) * interval * scale
+            _lane(ax, x, y, lanes[e], 0.54)
+            extreme = e in (order[0], order[-1])
+            _write(
+                ax,
+                x[-1] + 0.13,
+                y + 0.27,
+                f"{minutes[e]:.0f} min",
+                25 if extreme else 17,
+                color=None if extreme else _INK["muted"],
+                weight="bold" if extreme else "normal",
+            )
+        _write(
+            ax,
+            left + minutes[order[-1]] * scale,
+            5.42,
+            f"{stop} cells",
+            20,
+            weight="bold",
+            ha="right",
+        )
+    return fig
+
+
+def showcase_clock(counts, alignment, embryos, start=76, stop=210):
+    """Showcase figure: one linear clock per embryo aligns them all.
+
+    The lanes of ``showcase_pace``, before and after the alignment: shifted
+    and of different lengths in the movies, they end up in line.
+
+    Parameters
+    ----------
+    counts : dict of {str: pandas.Series}
+        Number of cells of each embryo at each time point of its movie.
+    alignment : TimeAlignment
+        The alignment of the embryos.
+    embryos : list of str
+        The embryos shown.
+    start, stop : int, default=76, 210
+        The two stages between which the lanes are drawn.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+
+    lanes = {}
+    for e in embryos:
+        c = counts[e]
+        first = c[c >= start].index[0]
+        last = c[c >= stop].index[0]
+        lanes[e] = c[(c.index >= first) & (c.index < last)]
+    order = sorted(embryos, key=lambda e: alignment.slope[e])
+    edges = {e: np.r_[lanes[e].index, lanes[e].index[-1] + 1.0] for e in order}
+    raw = {
+        e: alignment.start_minutes + alignment.interval * edges[e]
+        for e in order
+    }
+    aligned = {e: alignment.minutes(e, edges[e]) for e in order}
+    spans = [
+        (min(t[0] for t in x.values()), max(t[-1] for t in x.values()))
+        for x in (raw, aligned)
+    ]
+    scale = 10.9 / sum(high - low for low, high in spans)
+    right = 0.45 + (spans[0][1] - spans[0][0]) * scale + 1.53
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "One stretch per embryo aligns them all",
+            "One time factor per embryo, fitted on all the cell births",
+        )
+        _write(ax, 0.45, 5.42, "Movie time", 22, weight="bold", ha="left")
+        _write(ax, right, 5.42, "Common time", 22, weight="bold", ha="left")
+        for row, e in enumerate(order):
+            y = 4.56 - row * 0.67
+            for left, times, (low, _) in (
+                (0.45, raw[e], spans[0]),
+                (right, aligned[e], spans[1]),
+            ):
+                _lane(ax, left + (times - low) * scale, y, lanes[e], 0.54)
+            _write(
+                ax,
+                right - 0.76,
+                y + 0.27,
+                f"{_TIMES}{alignment.slope[e]:.2f}",
+                21,
+                weight="bold",
+                ha="center",
+            )
+    return fig
+
+
+def stage_cells(manager, embryos, stages):
+    """Cells that have divided at given stages, in each embryo.
+
+    The cells are those that divide between the first and the last stage in
+    every embryo.
+
+    Parameters
+    ----------
+    manager : LineageTreeManager
+        The embryos.
+    embryos : list of str
+        The embryos, which all reach the stages.
+    stages : sequence of int
+        The numbers of cells, from the first to the last. Each embryo is taken
+        at the first time point with the number of cells closest to it.
+
+    Returns
+    -------
+    dict of {int: pandas.DataFrame}
+        For each stage, one row per embryo and one boolean column per cell,
+        true once the cell has divided; the cells are sorted by the fraction
+        of the stages and embryos in which they have divided.
+    """
+    sets = {}
+    for size in stages:
+        sets[size] = {}
+        for e in embryos:
+            c = cell_counts(manager[e])
+            t = int((c - size).abs().idxmin())
+            lT = manager[e]
+            sets[size][e] = {lT.label.get(n, "") for n in lT.time_nodes[t]}
+    first = set.intersection(*sets[stages[0]].values())
+    last = set.intersection(*sets[stages[-1]].values())
+    cells = sorted(first - last - {""})
+    out = {
+        size: pd.DataFrame(
+            {c: [c not in sets[size][e] for e in embryos] for c in cells},
+            index=embryos,
+        )
+        for size in stages
+    }
+    order = sum(t.mean() for t in out.values()).sort_values(ascending=False)
+    return {size: t[order.index] for size, t in out.items()}
+
+
+def showcase_same_cells(front, composition):
+    """Showcase figure: an N-cell stage is not always made of the same cells.
+
+    Parameters
+    ----------
+    front : dict of {int: pandas.DataFrame}
+        The cells that have divided at each stage (see ``stage_cells``).
+    composition : pandas.DataFrame
+        Indexed by number of cells, with the column ``shared`` (see
+        ``stage_composition``).
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import ListedColormap
+
+    stages = list(front)
+    width, gap, left = 3.95, 0.29, 0.45
+    states = ListedColormap(["#e6f0fb", _BLUE])
+    rows, columns = front[stages[0]].shape
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "Same cell number, not the same cells",
+            f"{columns} cells (columns), {rows} embryos (rows); dark: divided",
+        )
+        for k, size in enumerate(stages):
+            x0 = left + k * (width + gap)
+            ax.pcolormesh(
+                x0 + np.linspace(0, width, columns + 1),
+                np.linspace(1.5, 5.05, rows + 1),
+                front[size].values.astype(float),
+                cmap=states,
+                vmin=0,
+                vmax=1,
+                edgecolors="white",
+                linewidth=1.2,
+                rasterized=True,
+            )
+            middle = k == 1
+            _write(
+                ax,
+                x0 + width / 2,
+                5.42,
+                f"{'~' if middle else ''}{size} cells",
+                22,
+                weight="bold",
+                ha="center",
+            )
+            _write(
+                ax,
+                x0 + width / 2,
+                0.92,
+                f"{composition.shared[size]:.0%} in common",
+                30 if middle else 24,
+                color=_ORANGE if middle else _INK["secondary"],
+                weight="bold" if middle else "normal",
+                ha="center",
+            )
+    return fig
+
+
+# Level 2: following one named cell
+
+
+def showcase_cycles(cycles, min_cells=0.5, min_embryos=4, seed=3):
+    """Showcase figure: each cell keeps its own cycle length.
+
+    Each embryo is a row of stripes, one per cell, in the same arbitrary
+    order: when the cells keep their cycles, all rows show one barcode.
+
+    Parameters
+    ----------
+    cycles : pandas.DataFrame
+        Cycle lengths in reference minutes, indexed by cell name, one column
+        per embryo (see ``cycle_lengths``).
+    min_cells : float, default=0.5
+        Embryos with a complete cycle for a smaller fraction of the cells
+        are not drawn.
+    min_embryos : int, default=4
+        Cells with a complete cycle in fewer embryos are left out.
+    seed : int, default=3
+        Seed of the order of the cells.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+
+    kept = cycles[cycles.notna().sum(axis=1) >= min_embryos]
+    stacked = kept.stack()
+    within = stacked.groupby(level=0).var().mean()
+    explained = 1 - within / stacked.var()
+    coverage = kept.notna().mean().sort_values(ascending=False)
+    rows = coverage[coverage >= min_cells].index
+    order = np.random.default_rng(seed).permutation(len(kept))
+    table = kept.iloc[order][rows]
+    medians = kept.median(axis=1)
+    low, high = medians.min(), medians.max()
+    ramp = _ramp("#cfe2f6", "#8fbdf0", _BLUE, _NAVY)
+    ramp.set_bad("white")
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "Cell cycles: same barcode in every embryo",
+            f"Cycle length of {len(table)} cells (stripes) in"
+            f" {len(rows)} embryos (rows)",
+        )
+        ax.pcolormesh(
+            np.linspace(0.45, 12.88, len(table) + 1),
+            np.linspace(1.3, 5.75, len(rows) + 1),
+            np.ma.masked_invalid(table.values.T.astype(float))[::-1],
+            cmap=ramp,
+            vmin=low,
+            vmax=high,
+            edgecolors="white",
+            linewidth=1,
+            rasterized=True,
+        )
+        ax.imshow(
+            np.linspace(0, 1, 256)[None, :],
+            extent=(1.0, 3.4, 0.6, 0.86),
+            cmap=ramp,
+            aspect="auto",
+        )
+        ax.set(xlim=(0, SHOWCASE_SIZE[0]), ylim=(0, SHOWCASE_SIZE[1]))
+        _write(ax, 0.9, 0.73, f"{low:.0f}", 19, ha="right")
+        _write(ax, 3.5, 0.73, f"{high:.0f} min", 19, ha="left")
+        _write(
+            ax,
+            12.88,
+            0.73,
+            f"The cell explains {explained:.0%} of the variance",
+            25,
+            weight="bold",
+            ha="right",
+        )
+    return fig
+
+
+def showcase_volumes(volumes, differences, shown=10):
+    """Showcase figure: the same cell has the same volume in every embryo.
+
+    Each cell of each embryo is drawn as a sphere of its volume. The cells
+    are chosen by rank over the range of volumes, not by their agreement.
+
+    Parameters
+    ----------
+    volumes : pandas.DataFrame
+        Fraction of the volume of the embryo, indexed by cell name, one
+        column per embryo.
+    differences : pandas.DataFrame
+        Relative differences (see ``relative_differences``), for the median
+        printed on the figure.
+    shown : int, default=10
+        Number of cells drawn.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Circle
+
+    complete = volumes[[n.endswith("_") for n in volumes.index]].dropna()
+    sizes = complete.median(axis=1).sort_values(ascending=False)
+    ranks = np.linspace(0, len(sizes) - 1, shown).round().astype(int)
+    picks = sizes.index[ranks]
+    between = differences[differences.comparison == "between embryos"]
+    radii = complete.loc[picks] ** (1 / 3)
+    width, height, top = 0.97, 0.69, 5.62
+    scale = 0.47 * height / radii.values.max()
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "A cell has the same size in every embryo",
+            f"Spheres to scale: {shown} cells (columns), {radii.shape[1]}"
+            " embryos (rows)",
+        )
+        for j, name in enumerate(picks):
+            x = 0.45 + (j + 0.5) * width
+            _write(
+                ax,
+                x,
+                5.82,
+                conklin(name).rstrip("*"),
+                17,
+                color=_INK["secondary"],
+                ha="center",
+            )
+            for i, e in enumerate(radii.columns):
+                ax.add_patch(
+                    Circle(
+                        (x, top - (i + 0.5) * height),
+                        radii.at[name, e] * scale,
+                        facecolor=_BLUE,
+                        edgecolor="none",
+                    )
+                )
+        for y, value, text, color in (
+            (
+                4.35,
+                f"{sizes.iloc[0] / sizes.iloc[-1]:.0f}{_TIMES}",
+                "between cells",
+                _INK["primary"],
+            ),
+            (
+                2.35,
+                f"{between.difference.median():.0%}",
+                "between embryos",
+                _BLUE,
+            ),
+        ):
+            _write(
+                ax,
+                11.75,
+                y,
+                value,
+                54,
+                color=color,
+                weight="bold",
+                ha="center",
+            )
+            _write(
+                ax,
+                11.75,
+                y - 0.62,
+                text,
+                21,
+                color=_INK["secondary"],
+                ha="center",
+            )
+    return fig
+
+
+def showcase_unequal(volumes, divisions, top=10):
+    """Showcase figure: the unequal divisions are reproduced in every embryo.
+
+    Both daughters of each division are drawn as spheres of their volume,
+    one outline per side of each embryo. Outlines that fall on each other
+    make one sharp ring.
+
+    Parameters
+    ----------
+    volumes : pandas.DataFrame
+        Fraction of the volume of the embryo, indexed by cell name, one
+        column per embryo.
+    divisions : pandas.DataFrame
+        ``mean`` and ``std`` of the log2 ratio of each division.
+    top : int, default=10
+        Number of divisions shown, the most unequal first.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Circle
+
+    order = divisions["mean"].abs().sort_values(ascending=False).index[:top]
+    regular = [m for m in order if divisions.at[m, "std"] <= 1]
+    odd = [m for m in order if divisions.at[m, "std"] > 1]
+    columns = (top + 1) // 2
+    pairs = {}
+    for m in order:
+        found = []
+        for side in "_*":
+            first, second = daughters(m + side)
+            if first in volumes.index and second in volumes.index:
+                found.append(volumes.loc[[first, second]].T.dropna().values)
+        pairs[m] = np.sort(np.concatenate(found), axis=1)[:, ::-1]
+    scale = 0.84 / max(p.max() for p in pairs.values()) ** (1 / 3)
+    ranked = regular + odd
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "Unequal divisions repeat, bar one",
+            "The two daughters, to scale: one outline per embryo side",
+        )
+        for row, y in ((ranked[:columns], 4.72), (ranked[columns:], 2.17)):
+            sizes = {m: pairs[m] ** (1 / 3) * scale for m in row}
+            spans = [2 * sizes[m].max(axis=0).sum() for m in row]
+            gap = (12.43 - sum(spans)) / len(row)
+            x = 0.45 + gap / 2
+            for m, span in zip(row, spans, strict=True):
+                radii = sizes[m]
+                contact = x + 2 * radii[:, 0].max()
+                exception = m in odd
+                for large, small in radii:
+                    two = exception and large < 1.25 * small
+                    color = _ORANGE if two else _BLUE
+                    for centre, radius in (
+                        (contact - large, large),
+                        (contact + small, small),
+                    ):
+                        ax.add_patch(
+                            Circle(
+                                (centre, y),
+                                radius,
+                                fill=False,
+                                edgecolor=color,
+                                lw=2,
+                                alpha=0.75,
+                            )
+                        )
+                ratio = np.median(pairs[m][:, 0] / pairs[m][:, 1])
+                text = f"{conklin(m + '_')}:  {ratio:.0f}{_TIMES}"
+                if exception:
+                    even = pairs[m][pairs[m][:, 0] < 2 * pairs[m][:, 1]]
+                    even = np.median(even[:, 0] / even[:, 1])
+                    text += f" or {even:.0f}{_TIMES}"
+                _write(
+                    ax,
+                    x + span / 2,
+                    y - 1.04,
+                    text,
+                    20,
+                    color=_ORANGE if exception else _INK["secondary"],
+                    weight="bold" if exception else "normal",
+                    ha="center",
+                )
+                x += span + gap
+    return fig
+
+
+# Level 3: cells in space
+
+
+def showcase_positions(position_table, times=(260, 320, 380), dots=1400):
+    """Showcase figure: the cells stay in place, less and less precisely.
+
+    Each panel is a target: the disc is a cell, seen from its position in a
+    first embryo, and each dot the same cell in a second embryo. The distance
+    to the centre is the measured one; the angle has no meaning.
+
+    Parameters
+    ----------
+    position_table : pandas.DataFrame
+        Distances between matched cells with the columns ``comparison``,
+        ``minutes`` and ``distance`` (see ``position_deviations``).
+    times : tuple of float, default=(260, 320, 380)
+        The minutes of the targets.
+    dots : int, default=1400
+        Number of dots of each target.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Circle
+
+    data = position_table[position_table.comparison == "between embryos"]
+    rng = np.random.default_rng(0)
+    radius = 0.8
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "Cells stay in place, then slowly drift",
+            "Dots: the same cell in a second embryo. Disc: one cell radius",
+        )
+        for k, minutes in enumerate(times):
+            x, y = 2.45 + k * 4.2, 3.45
+            distance = data[data.minutes == minutes].distance.values
+            drawn = rng.choice(distance, dots, replace=False)
+            angle = rng.uniform(0, 2 * np.pi, dots)
+            ax.add_patch(
+                Circle(
+                    (x, y),
+                    radius,
+                    facecolor=_INK["empty"],
+                    edgecolor=_INK["primary"],
+                    lw=2.2,
+                    zorder=1,
+                )
+            )
+            ax.plot(
+                x + drawn * radius * np.cos(angle),
+                y + drawn * radius * np.sin(angle),
+                "o",
+                ms=3.8,
+                color=_BLUE,
+                alpha=0.5,
+                mew=0,
+                ls="none",
+                zorder=2,
+                rasterized=True,
+            )
+            ax.plot(x, y, "+", ms=16, mew=2.6, color=_INK["primary"], zorder=3)
+            _write(
+                ax, x, 1.0, f"{minutes} min", 24, weight="bold", ha="center"
+            )
+            _write(
+                ax,
+                x,
+                0.58,
+                f"{np.median(distance):.1f} radius apart",
+                20,
+                color=_INK["secondary"],
+                ha="center",
+            )
+    return fig
+
+
+def contact_matrix(lT, t, generation=7):
+    """Contacts between the cells of a generation, as a matrix.
+
+    Cells of later generations count for their ancestor of that generation,
+    so that embryos at slightly different stages can be compared.
+
+    Parameters
+    ----------
+    lT : LineageTree
+        An embryo with contact surfaces.
+    t : int
+        A time point.
+    generation : int, default=7
+        The generation of the rows and columns; the cells of generation 7
+        are those of the 64-cell stage.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The fraction of the surface of the row cell in contact with the
+        column cell, ordered by founder line, side and index. Contacts
+        within a cell (between its own daughters) are left out.
+    """
+    groups = {
+        node: ancestor(name, generation)
+        for name, node in named_nodes(lT, t).items()
+        if parse_name(name)[1] >= generation
+    }
+    areas, surfaces = {}, {}
+    for node, cell in groups.items():
+        for other, area in lT.contact.get(node, {}).items():
+            surfaces[cell] = surfaces.get(cell, 0.0) + area
+            neighbour = groups.get(other)
+            if neighbour is None or neighbour == cell:
+                continue
+            areas[(cell, neighbour)] = areas.get((cell, neighbour), 0.0) + area
+    lines = "abAB"
+
+    def rank(name):
+        """Sorting key of a cell.
+
+        Parameters
+        ----------
+        name : str
+            The name of a cell.
+
+        Returns
+        -------
+        tuple
+            Its founder line, its side and its index.
+        """
+        return (lines.index(founder(name)), name[-1], parse_name(name)[2])
+
+    cells = sorted(surfaces, key=rank)
+    table = pd.DataFrame(0.0, index=cells, columns=cells)
+    for (cell, neighbour), area in areas.items():
+        table.at[cell, neighbour] = area / surfaces[cell]
+    return table
+
+
+def showcase_contact_map(manager, alignment, reference_time, embryo, other):
+    """Showcase figure: who touches whom is the same in two embryos.
+
+    The contact maps of the two embryos are drawn as mirror images, a
+    symmetry that the eye checks at once. Contacts seen in one embryo only
+    stand out in another colour.
+
+    Parameters
+    ----------
+    manager : LineageTreeManager
+        The embryos, with contact surfaces.
+    alignment : TimeAlignment
+        Their alignment.
+    reference_time : float
+        The reference time point; both movies must cover it.
+    embryo, other : str
+        The two embryos.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import ListedColormap, PowerNorm
+    from matplotlib.patches import Rectangle
+
+    maps = {
+        e: contact_matrix(manager[e], frame_at(alignment, e, reference_time))
+        for e in (embryo, other)
+    }
+    cells = [c for c in maps[embryo].index if c in maps[other].index]
+    first = maps[embryo].loc[cells, cells].values
+    second = maps[other].loc[cells, cells].values
+    first, second = (first + first.T) / 2, (second + second.T) / 2
+    touching = (first > 0) | (second > 0)
+    touching[np.eye(len(cells), dtype=bool)] = False
+    both = (first > 0) & (second > 0)
+    r = np.corrcoef(first[touching], second[touching])[0, 1]
+    ramp = _ramp("#b9d4f2", _BLUE, _NAVY)
+    side, bottom = 5.3, 0.42
+    edges = np.linspace(0, side, len(cells) + 1)
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "Two embryos, the same contacts",
+            f"Who touches whom among {len(cells)} cells (r = {r:.2f});"
+            " orange: in one embryo only",
+        )
+        for table, x in (
+            (first, 6.59 - edges),
+            (second, 6.74 + edges),
+        ):
+            ax.add_patch(
+                Rectangle(
+                    (x.min(), bottom),
+                    side,
+                    side,
+                    facecolor="#f4f6f9",
+                    edgecolor="none",
+                )
+            )
+            for mask, colors, norm in (
+                (both, ramp, PowerNorm(0.5, vmin=0, vmax=0.25)),
+                (touching & ~both, ListedColormap([_ORANGE]), None),
+            ):
+                ax.pcolormesh(
+                    x,
+                    bottom + side - edges,
+                    np.ma.masked_where(~mask | (table == 0), table),
+                    cmap=colors,
+                    norm=norm,
+                    rasterized=True,
+                )
+        for x, e in ((0.72, embryo), (12.61, other)):
+            _write(
+                ax,
+                x,
+                5.4,
+                _short(e).capitalize().replace(" ", "\n"),
+                22,
+                weight="bold",
+                ha="center",
+                linespacing=1.15,
+            )
+    return fig
+
+
+def contact_presence(neighbourhoods, min_embryos=4):
+    """Size of each contact in each embryo.
+
+    The cells and their neighbours are those of ``contact_variability``.
+
+    Parameters
+    ----------
+    neighbourhoods : dict of {str: dict of {str: dict}}
+        The neighbourhoods of the cells of each embryo, from
+        ``neighbourhoods_at``.
+    min_embryos : int, default=4
+        Cells found in fewer embryos are left out.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per cell and neighbour, without the outside of the embryo,
+        one column per embryo, with the fraction of the surface of the cell
+        in contact with the neighbour: 0 for an absent contact, NaN when the
+        embryo lacks the cell. Sorted from the largest mean contact.
+    """
+    rows = {}
+    names = set().union(*[set(c) for c in neighbourhoods.values()])
+    for name in names:
+        found = {e: c[name] for e, c in neighbourhoods.items() if name in c}
+        if len(found) < min_embryos:
+            continue
+        keys = set().union(*[set(v) for v in found.values()])
+        mapping = _merge_to_ancestors(keys)
+        merged = {}
+        for e, values in found.items():
+            merged[e] = {}
+            for key, value in values.items():
+                merged[e][mapping[key]] = (
+                    merged[e].get(mapping[key], 0.0) + value
+                )
+        for key in set(mapping.values()) - {"unnamed", "outside"}:
+            rows[(name, key)] = {e: merged[e].get(key, 0.0) for e in merged}
+    table = pd.DataFrame.from_dict(rows, orient="index")
+    table = table[list(neighbourhoods)]
+    return table.loc[table.mean(axis=1).sort_values(ascending=False).index]
+
+
+def showcase_contact_sizes(presence, limits=(0.1, 0.05, 0.02)):
+    """Showcase figure: large contacts are stable, small ones come and go.
+
+    Parameters
+    ----------
+    presence : pandas.DataFrame
+        The size of each contact in each embryo (see ``contact_presence``).
+    limits : sequence of float, default=(0.1, 0.05, 0.02)
+        The sizes that separate the groups of contacts, from large to small.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import ListedColormap
+
+    sizes = presence.mean(axis=1).values
+    states = ListedColormap(["#e6f0fb", _BLUE])
+    states.set_bad("white")
+    table = np.where(presence.isna(), np.nan, presence.values > 0).T
+    left, width, top, bottom = 0.45, 12.43, 5.15, 1.62
+    columns = len(sizes)
+    bounds = [0, *[int((sizes > v).sum()) for v in limits], columns]
+    names = [f">{limits[0]:.0%}"]
+    names += [
+        f"{b * 100:.0f}{_DASH}{a:.0%}"
+        for a, b in zip(limits[:-1], limits[1:], strict=True)
+    ]
+    names += [f"<{limits[-1]:.0%}"]
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "Large contacts stay, small ones flicker",
+            f"{columns:,} contacts (columns) in {table.shape[0]} embryos"
+            " (rows); top: share of the cell surface",
+        )
+        ax.pcolormesh(
+            left + np.linspace(0, width, columns + 1),
+            np.linspace(bottom, top, table.shape[0] + 1),
+            np.ma.masked_invalid(table),
+            cmap=states,
+            vmin=0,
+            vmax=1,
+            rasterized=True,
+        )
+        for first, last, name in zip(
+            bounds[:-1], bounds[1:], names, strict=True
+        ):
+            x0 = left + first / columns * width
+            x1 = left + last / columns * width
+            everywhere = (presence.iloc[first:last].fillna(1) > 0).all(axis=1)
+            if first:
+                ax.plot([x0, x0], [bottom, top], color="white", lw=3)
+            _write(
+                ax,
+                (x0 + x1) / 2,
+                top + 0.25,
+                name,
+                21,
+                weight="bold",
+                ha="center",
+            )
+            _write(
+                ax,
+                (x0 + x1) / 2,
+                bottom - 0.45,
+                f"{everywhere.mean():.0%}",
+                34,
+                color=_ORANGE if everywhere.mean() < 0.5 else _BLUE,
+                weight="bold",
+                ha="center",
+            )
+        _write(
+            ax,
+            left,
+            0.5,
+            "in every embryo",
+            20,
+            color=_INK["secondary"],
+            ha="left",
+        )
+    return fig
+
+
+def showcase_neighbourhoods(neighbour_table, until=400):
+    """Showcase figure: a cell is closer to itself than to its own sister.
+
+    Each ring is the surface of a cell, with the part that touches other
+    neighbours than the cell it is compared with, at one time.
+
+    Parameters
+    ----------
+    neighbour_table : pandas.DataFrame
+        Neighbourhood distances, with the columns ``comparison``,
+        ``minutes`` and ``distance`` (see ``neighbourhood_comparisons``).
+    until : float, default=400
+        Last minute shown.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Wedge
+
+    rows = (
+        ("between embryos", "Same cell,\nother embryo", 4.2),
+        ("sisters", "Sister cell,\nsame embryo", 1.95),
+    )
+    medians = (
+        neighbour_table[neighbour_table.minutes <= until]
+        .groupby(["comparison", "minutes"])
+        .distance.median()
+    )
+    times = medians["between embryos"].index
+    left, radius = 3.2, 0.63
+    step = (12.88 - left) / len(times)
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "A cell resembles itself more than its sister",
+            "Orange: share of the cell surface touching different neighbours",
+        )
+        for k, minutes in enumerate(times):
+            _write(
+                ax,
+                left + (k + 0.5) * step,
+                5.4,
+                f"{minutes:.0f}",
+                19,
+                color=_INK["secondary"],
+                ha="center",
+            )
+        _write(
+            ax,
+            left - 0.1,
+            5.4,
+            "min",
+            19,
+            color=_INK["secondary"],
+            ha="right",
+        )
+        for comparison, text, y in rows:
+            _write(ax, 0.45, y, text, 22, weight="bold", linespacing=1.15)
+            for k, minutes in enumerate(times):
+                x = left + (k + 0.5) * step
+                share = medians[comparison][minutes]
+                split = 90 - 360 * share
+                for first, last, color in (
+                    (split, 90, _ORANGE),
+                    (-270, split, "#cfe2f6"),
+                ):
+                    ax.add_patch(
+                        Wedge(
+                            (x, y),
+                            radius,
+                            first,
+                            last,
+                            width=0.2,
+                            facecolor=color,
+                            edgecolor="white",
+                            lw=1.5,
+                        )
+                    )
+                _write(
+                    ax,
+                    x,
+                    y,
+                    f"{share:.0%}",
+                    20,
+                    weight="bold",
+                    ha="center",
+                )
+    return fig
+
+
+def showcase_gastrulation(exterior, shown, min_embryos=3):
+    """Showcase figure: the tissues move inside on the same schedule.
+
+    One row per tissue, with one line per embryo, on the same scale.
+
+    Parameters
+    ----------
+    exterior : pandas.DataFrame
+        Fraction of the surface of each tissue facing the outside (see
+        ``exterior_by_tissue``).
+    shown : list of str
+        The tissues drawn, from the top.
+    min_embryos : int, default=3
+        Times seen in fewer embryos are not shown.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+
+    bins = (exterior.minutes // 10) * 10
+    seen = exterior.groupby(bins).embryo.nunique()
+    until = seen[seen >= min_embryos].index.max()
+    left, right, start = 2.9, 12.2, 250
+    scale_x = (right - left) / (until - start)
+    scale_y, step, top = 2.4, 1.2, 4.6
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "Tissues move inside on the same schedule",
+            "Surface facing outside: one line per embryo",
+        )
+        for row, tissue in enumerate(shown):
+            base = top - row * step
+            data = exterior[
+                (exterior.tissue == tissue)
+                & exterior.minutes.between(start, until)
+            ]
+            ax.plot([left, right], [base, base], color=_INK["axis"], lw=1.2)
+            for _, s in data.groupby("embryo"):
+                s = s.sort_values("minutes")
+                ax.plot(
+                    left + (s.minutes - start) * scale_x,
+                    base + s.exterior * scale_y,
+                    color=TISSUE_COLORS[tissue],
+                    lw=2.2,
+                    alpha=0.8,
+                )
+            _write(
+                ax,
+                left - 0.2,
+                base + 0.28,
+                tissue.capitalize(),
+                24,
+                weight="bold",
+                ha="right",
+            )
+        base = top - (len(shown) - 1) * step
+        for minutes in range(260, int(until) + 1, 40):
+            x = left + (minutes - start) * scale_x
+            ax.plot([x, x], [base, base - 0.09], color=_INK["axis"], lw=1.2)
+            _write(
+                ax,
+                x,
+                base - 0.33,
+                f"{minutes} min",
+                18,
+                color=_INK["secondary"],
+                ha="center",
+            )
+        ax.plot(
+            [12.4, 12.4],
+            [top, top + 0.2 * scale_y],
+            color=_INK["primary"],
+            lw=3,
+            solid_capstyle="butt",
+        )
+        _write(ax, 12.48, top + 0.24, "20%", 18, ha="left")
+    return fig
+
+
+# Level 4: comparing lineage trees
+
+
+def lineage_matrices(manager, alignment, start, end, embryos, style="simple"):
+    """Tree edit distances between all the lineages of pairs of embryos.
+
+    Unlike ``lineage_distances``, which compares each cell with itself, each
+    lineage of an embryo is compared with every lineage of the other, which
+    gives the distance between two different lineages as a baseline.
+
+    Parameters
+    ----------
+    manager : LineageTreeManager
+        The embryos, with time resolutions (see ``set_time_resolutions``).
+    alignment : TimeAlignment
+        Their alignment.
+    start, end : float
+        The reference time points that bound the lineages.
+    embryos : list of str
+        The embryos; their movies must cover ``start`` and ``end``.
+    style : str or type, default="simple"
+        The tree style of ``cross_lineage_edit_distance``.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per comparison, with the columns ``embryo``, ``other``,
+        ``first``, ``second`` (the two cells) and ``distance``.
+    """
+    roots = {
+        e: named_nodes(manager[e], frame_at(alignment, e, start))
+        for e in embryos
+    }
+    ends = {e: frame_at(alignment, e, end) for e in embryos}
+    rows = []
+    for e, f in _pairs(embryos):
+        common = sorted(set(roots[e]) & set(roots[f]))
+        for a in common:
+            for b in common:
+                d = manager.cross_lineage_edit_distance(
+                    roots[e][a],
+                    e,
+                    roots[f][b],
+                    f,
+                    ends[e],
+                    ends[f],
+                    style=style,
+                )
+                rows.append((e, f, a, b, d))
+        manager.clear_comparisons()
+    return pd.DataFrame(
+        rows, columns=["embryo", "other", "first", "second", "distance"]
+    )
+
+
+def _cell_tree(lT, root, end):
+    """Cells of a lineage tree, cut at a time point.
+
+    Parameters
+    ----------
+    lT : LineageTree
+        An embryo.
+    root : int
+        The node at the root.
+    end : int
+        The last time point of the tree.
+
+    Returns
+    -------
+    dict of {str: tuple}
+        For the label of each cell, its first and last time points and the
+        labels of its daughters.
+    """
+    cells = {}
+    waiting = [root]
+    while waiting:
+        node = waiting.pop()
+        tip = node
+        following = lT.successor.get(tip, ())
+        while len(following) == 1 and lT.time[tip] < end:
+            tip = following[0]
+            following = lT.successor.get(tip, ())
+        children = following if len(following) > 1 else ()
+        if lT.time[tip] >= end:
+            children = ()
+        cells[lT.labels.get(node, node)] = (
+            lT.time[node],
+            lT.time[tip],
+            [lT.labels.get(n, n) for n in children],
+        )
+        waiting.extend(children)
+    return cells
+
+
+def _leaf_order(cells, root, rank=None):
+    """Heights of the cells of a tree, from 0 to 1, with even final cells.
+
+    Parameters
+    ----------
+    cells : dict
+        The tree (see ``_cell_tree``).
+    root : str
+        The label of the first cell.
+    rank : dict of {str: float}, optional
+        A key to sort the daughters of a cell; those without one come last.
+
+    Returns
+    -------
+    dict of {str: float}
+        The height of each cell.
+    """
+    heights, leaves = {}, [0]
+
+    def place(name):
+        """Set the height of a cell and of its descendants.
+
+        Parameters
+        ----------
+        name : str
+            The label of the cell.
+
+        Returns
+        -------
+        float
+            The height of the cell, in final cells.
+        """
+        children = cells[name][2]
+        if rank is not None:
+            children = sorted(children, key=lambda c: rank.get(c, np.inf))
+        if children:
+            below = [place(c) for c in children]
+            heights[name] = (below[0] + below[-1]) / 2
+        else:
+            heights[name] = float(leaves[0])
+            leaves[0] += 1
+        return heights[name]
+
+    place(root)
+    top = max(leaves[0] - 1, 1)
+    return {name: y / top for name, y in heights.items()}
+
+
+def tree_edits(manager, alignment, row, start, end):
+    """Parts of two lineages kept and edited by the tree edit distance.
+
+    A cell matched with a shorter cell has its excess edited; a cell without
+    a match is edited entirely. The lengths of the edited parts add up to
+    the distance, before its normalisation.
+
+    Parameters
+    ----------
+    manager : LineageTreeManager
+        The embryos, with time resolutions (see ``set_time_resolutions``).
+    alignment : TimeAlignment
+        Their alignment.
+    row : pandas.Series
+        A comparison between two embryos, with ``name``, ``embryo`` and
+        ``other`` (see ``lineage_distances``).
+    start, end : float
+        The reference time points that bound the lineages.
+
+    Returns
+    -------
+    list of dict
+        For each embryo, the ``kept`` and ``edited`` parts as lists of
+        ``((minutes, height), (minutes, height))``.
+    """
+    embryos = (row.embryo, row.other)
+    roots = [
+        named_nodes(manager[e], frame_at(alignment, e, start))[row["name"]]
+        for e in embryos
+    ]
+    stops = [frame_at(alignment, e, end) for e in embryos]
+    mapping = manager.labelled_mappings(
+        roots[0],
+        embryos[0],
+        roots[1],
+        embryos[1],
+        stops[0],
+        stops[1],
+        style="simple",
+    )
+    forth = dict(mapping["matched"])
+    back = {b: a for a, b in forth.items()}
+    trees = [
+        _cell_tree(manager[e], r, t)
+        for e, r, t in zip(embryos, roots, stops, strict=True)
+    ]
+    names = [
+        manager[e].labels.get(r, r)
+        for e, r in zip(embryos, roots, strict=True)
+    ]
+    first = _leaf_order(trees[0], names[0])
+    rank = {b: first[a] for a, b in forth.items() if a in first}
+    second = _leaf_order(trees[1], names[1], rank)
+    lengths = [
+        {
+            name: alignment.minutes(e, t1 + 1.0)
+            - alignment.minutes(e, float(t0))
+            for name, (t0, t1, _) in tree.items()
+        }
+        for e, tree in zip(embryos, trees, strict=True)
+    ]
+    out = []
+    for k, (e, tree, heights, partner) in enumerate(
+        zip(embryos, trees, (first, second), (forth, back), strict=True)
+    ):
+        kept, edited = [], []
+        for name, (t0, _, children) in tree.items():
+            begin = alignment.minutes(e, float(t0))
+            length = lengths[k][name]
+            match = lengths[1 - k].get(partner.get(name))
+            shared = 0.0 if match is None else min(length, match)
+            y = heights[name]
+            if shared > 0:
+                kept.append(((begin, y), (begin + shared, y)))
+            if shared < length:
+                edited.append(((begin + shared, y), (begin + length, y)))
+            if children:
+                stop = begin + length
+                low = min(heights[c] for c in children)
+                high = max(heights[c] for c in children)
+                kept.append(((stop, low), (stop, high)))
+        out.append({"kept": kept, "edited": edited})
+    return out
+
+
+def tree_examples(
+    manager, alignment, lineages, start, end, far=0.33, min_leaves=4
+):
+    """Pick three pairs of lineages that span the tree edit distance.
+
+    Parameters
+    ----------
+    manager : LineageTreeManager
+        The embryos.
+    alignment : TimeAlignment
+        Their alignment.
+    lineages : pandas.DataFrame
+        Distances between lineages (see ``lineage_distances``).
+    start, end : float
+        The reference time points that bound the lineages.
+    far : float, default=0.33
+        The distance sought for the third pair.
+    min_leaves : int, default=4
+        Lineages with fewer final cells in the first embryo are left out,
+        as well as the odd lineage of B7.7.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Three rows of ``lineages``: the closest pair, the pair closest to
+        the median distance and the pair closest to ``far``.
+    """
+    between = lineages[lineages.comparison == "between embryos"]
+    counts = []
+    for row in between.itertuples():
+        lT = manager[row.embryo]
+        nodes = named_nodes(lT, frame_at(alignment, row.embryo, start))
+        stop = frame_at(alignment, row.embryo, end)
+        tree = _cell_tree(lT, nodes[row.name], stop)
+        counts.append(sum(not c for *_, c in tree.values()))
+    odd = ("b7.0007_", "b7.0007*")
+    kept = between[
+        (np.array(counts) >= min_leaves)
+        & ~between.name.map(
+            lambda n: n in odd or any(is_ancestor(r, n) for r in odd)
+        )
+    ]
+    targets = (kept.distance.min(), between.distance.median(), far)
+    return pd.DataFrame(
+        [kept.loc[(kept.distance - t).abs().idxmin()] for t in targets]
+    )
+
+
+def showcase_tree_distance(manager, alignment, examples, start, end):
+    """Showcase figure: the tree edit distance on three pairs of lineages.
+
+    The two lineages of each pair are mirror images around their root, with
+    the parts that the distance has to edit in another colour: their total
+    length, over that of the larger tree, is the number below.
+
+    Parameters
+    ----------
+    manager : LineageTreeManager
+        The embryos.
+    alignment : TimeAlignment
+        Their alignment.
+    examples : pandas.DataFrame
+        One row per panel, with the columns ``name``, ``embryo``, ``other``
+        and ``distance`` (see ``lineage_distances``).
+    start, end : float
+        The reference time points that bound the lineages.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.collections import LineCollection
+
+    first = alignment.minutes(alignment.reference, start)
+    last = alignment.minutes(alignment.reference, end)
+    wing, height, low = 1.78, 3.1, 2.15
+    scale = wing / (last - first)
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "Tree edit distance: two lineages, one number",
+            "Same lineage in two embryos, mirrored. Orange: what must be"
+            " edited",
+        )
+        for k, ((_, row), word) in enumerate(
+            zip(
+                examples.iterrows(),
+                ("Very close", "Typical", "Far apart"),
+                strict=True,
+            )
+        ):
+            centre = 2.33 + k * 4.335
+            trees = tree_edits(manager, alignment, row, start, end)
+            for side, tree in zip((-1, 1), trees, strict=True):
+                for parts, color, width, order in (
+                    (tree["kept"], _BLUE, 4, 2),
+                    (tree["edited"], _ORANGE, 8, 3),
+                ):
+                    lines = [
+                        [
+                            (
+                                centre + side * (t - first) * scale,
+                                low + y * height,
+                            )
+                            for t, y in part
+                        ]
+                        for part in parts
+                    ]
+                    ax.add_collection(
+                        LineCollection(
+                            lines,
+                            colors=color,
+                            linewidths=width,
+                            capstyle="round",
+                            zorder=order,
+                        )
+                    )
+            _write(
+                ax,
+                centre,
+                1.32,
+                f"{row.distance:.0%}",
+                48,
+                weight="bold",
+                ha="center",
+            )
+            _write(
+                ax,
+                centre,
+                0.66,
+                word,
+                21,
+                color=_INK["secondary"],
+                ha="center",
+            )
+    return fig
+
+
+def showcase_tree_alignment(naive, aligned, alignment, embryos):
+    """Showcase figure: the tree distance needs a common clock.
+
+    Each pair of embryos falls from its distance without the alignment to
+    its distance with it, and the fall grows with their difference of pace.
+
+    Parameters
+    ----------
+    naive, aligned : pandas.DataFrame
+        Distances between embryos without and with the alignment, with the
+        columns ``embryo``, ``other`` and ``distance`` (see
+        ``lineage_distances``).
+    alignment : TimeAlignment
+        The alignment of the embryos.
+    embryos : list of str
+        The embryos.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.ticker import PercentFormatter
+
+    before = naive.groupby(["embryo", "other"]).distance.median()
+    after = aligned.groupby(["embryo", "other"]).distance.median()
+    gap = np.array(
+        [abs(alignment.slope[a] - alignment.slope[b]) for a, b in before.index]
+    )
+    trend = np.polyfit(gap, before.values, 1)
+    flat = np.polyfit(gap, after.reindex(before.index).values, 1)
+    right = gap.max() * 1.03
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "Tree distance needs a common clock",
+            f"Each bar: one of {len(gap)} pairs of embryos",
+        )
+        plot = _showcase_axes(fig, 1.35, 1.05, 8.9, 4.8)
+        plot.vlines(
+            gap,
+            after.reindex(before.index).values,
+            before.values,
+            color=_INK["axis"],
+            lw=3,
+            zorder=1,
+        )
+        for values, color in (
+            (before.values, _GRAY),
+            (after.reindex(before.index).values, _BLUE),
+        ):
+            plot.plot(
+                gap,
+                values,
+                "o",
+                ms=15,
+                color=color,
+                mec="white",
+                mew=2,
+                ls="none",
+                zorder=3,
+            )
+        plot.set(
+            xlim=(0, right * 1.02),
+            ylim=(0, None),
+            xlabel="Difference of pace between the two embryos",
+            ylabel="Tree distance",
+        )
+        plot.set_xticks([0, 0.1, 0.2])
+        plot.set_yticks([0, 0.1, 0.2, 0.3])
+        plot.xaxis.set_major_formatter(PercentFormatter(1.0, 0))
+        plot.yaxis.set_major_formatter(PercentFormatter(1.0, 0))
+        plot.grid(False)
+        scale = 4.8 / plot.get_ylim()[1]
+        for line, text, value, color in (
+            (trend, "Movie time", naive.distance.median(), _INK["muted"]),
+            (flat, "Common clock", aligned.distance.median(), _BLUE),
+        ):
+            y = 1.05 + np.polyval(line, gap.max()) * scale
+            _write(
+                ax,
+                10.6,
+                y + 0.27,
+                f"{value:.0%}",
+                42,
+                color=color,
+                weight="bold",
+            )
+            _write(ax, 10.6, y - 0.28, text, 21, color=_INK["secondary"])
+    return fig
+
+
+def showcase_lineage_baseline(matrices, dots=2600):
+    """Showcase figure: a lineage looks like itself, not like the others.
+
+    A target: the centre is a lineage, and each dot another lineage, at its
+    tree distance from it; the angle has no meaning.
+
+    Parameters
+    ----------
+    matrices : pandas.DataFrame
+        All the distances between the lineages of pairs of embryos (see
+        ``lineage_matrices``).
+    dots : int, default=2600
+        Number of dots drawn for the different lineages.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Circle
+
+    same = matrices[matrices["first"] == matrices.second].distance.values
+    different = matrices[matrices["first"] != matrices.second].distance.values
+    rng = np.random.default_rng(0)
+    drawn = rng.choice(different, dots, replace=False)
+    x0, y0, radius = 6.665, 3.08, 2.75
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "A lineage looks like itself, not like others",
+            "Distance to the centre: tree distance to the lineage",
+        )
+        for ring in (1, 0.75, 0.5, 0.25):
+            ax.add_patch(
+                Circle(
+                    (x0, y0),
+                    ring * radius,
+                    facecolor="white",
+                    edgecolor=_INK["grid"],
+                    lw=1.4,
+                    zorder=1,
+                )
+            )
+        for values, color, size in ((drawn, _GRAY, 5), (same, _BLUE, 5.5)):
+            angle = rng.uniform(0, 2 * np.pi, len(values))
+            ax.plot(
+                x0 + np.minimum(values, 1.03) * radius * np.cos(angle),
+                y0 + np.minimum(values, 1.03) * radius * np.sin(angle),
+                "o",
+                ms=size,
+                color=color,
+                alpha=0.55,
+                mew=0,
+                ls="none",
+                zorder=2,
+                rasterized=True,
+            )
+        for ring in (0.25, 0.5, 0.75, 1):
+            _write(
+                ax,
+                x0,
+                y0 - ring * radius,
+                f"{ring:.0%}",
+                15,
+                color=_INK["secondary"],
+                ha="center",
+                bbox={"facecolor": "white", "edgecolor": "none", "pad": 1.5},
+                zorder=4,
+            )
+        for x, value, text, color in (
+            (1.95, np.median(same), "Same lineage,\nother embryo", _BLUE),
+            (
+                11.35,
+                np.median(different),
+                "Other lineages",
+                _INK["muted"],
+            ),
+        ):
+            _write(
+                ax,
+                x,
+                3.5,
+                f"{value:.0%}",
+                54,
+                color=color,
+                weight="bold",
+                ha="center",
+            )
+            _write(
+                ax,
+                x,
+                2.72,
+                text,
+                21,
+                color=_INK["secondary"],
+                ha="center",
+                va="top",
+                linespacing=1.2,
+            )
+    return fig
+
+
+def showcase_sisters(divergence, threshold=0.1):
+    """Showcase figure: sister lineages part when their fates part.
+
+    Two grids of 100 forks: each is one division in a hundred, and it opens
+    if the two daughters make different lineages.
+
+    Parameters
+    ----------
+    divergence : pandas.DataFrame
+        Sister distances with the columns ``embryo``, ``distance`` and
+        ``tissues differ`` (see ``sister_divergence``, ``restricts_fate``).
+    threshold : float, default=0.1
+        Sisters further apart than this count as divergent.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.collections import LineCollection
+
+    known = divergence.dropna(subset=["tissues differ"]).copy()
+    known["fate"] = known["tissues differ"].astype(bool)
+    known["apart"] = known.distance > threshold
+    shares = known.groupby(["embryo", "fate"]).apart.mean().unstack()
+    counts = known.groupby(["embryo", "fate"]).size().unstack()
+    kept = shares[counts[True] >= 3]
+    pooled = known.groupby("fate").apart.mean()
+    higher = int((kept[True] > kept[False]).sum())
+    step, size = 0.43, 0.165
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "Sisters part ways when their fates do",
+            "100 divisions each. Open fork: daughter lineages differ after"
+            " 1 h",
+        )
+        for left, fate, text in (
+            (0.45, False, "Daughters:\nsame tissues"),
+            (6.72, True, "Daughters:\ndifferent tissues"),
+        ):
+            opened = int(round(pooled[fate] * 100))
+            shut, wide = [], []
+            for k in range(100):
+                x = left + (k % 10) * step + step / 2
+                y = 1.3 + (k // 10) * step + step / 2
+                spread = size if k < opened else 0.03
+                glyph = [
+                    [(x, y - size), (x, y)],
+                    [(x, y), (x - spread, y + size)],
+                    [(x, y), (x + spread, y + size)],
+                ]
+                (wide if k < opened else shut).extend(glyph)
+            for lines, color, width in (
+                (shut, _GRAY, 2.6),
+                (wide, _ORANGE, 3.6),
+            ):
+                ax.add_collection(
+                    LineCollection(
+                        lines,
+                        colors=color,
+                        linewidths=width,
+                        capstyle="round",
+                    )
+                )
+            x = left + 10 * step + 0.98
+            _write(
+                ax,
+                x,
+                3.75,
+                f"{pooled[fate]:.0%}",
+                50,
+                color=_ORANGE,
+                weight="bold",
+                ha="center",
+            )
+            _write(
+                ax,
+                x,
+                3.0,
+                text,
+                19,
+                color=_INK["secondary"],
+                ha="center",
+                va="top",
+                linespacing=1.2,
+            )
+        _write(
+            ax,
+            0.45,
+            0.72,
+            f"Higher in {higher} of {len(kept)} embryos",
+            20,
+            color=_INK["secondary"],
+            ha="left",
+        )
+    return fig
+
+
+def showcase_tree_volume(
+    manager, alignment, compare, embryo, mother_name, duration=120
+):
+    """Showcase figure: volumes in the tree distance show unequal divisions.
+
+    The same two sister lineages are drawn twice: as trees of timing, and
+    with branches as wide as the volume of the cells.
+
+    Parameters
+    ----------
+    manager : LineageTreeManager
+        The embryos.
+    alignment : TimeAlignment
+        Their alignment.
+    compare : pandas.DataFrame
+        One row per division, with the sister distances ``timing`` and
+        ``timing and volume``, the ``gain`` and the ``volume ratio`` of the
+        daughters.
+    embryo : str
+        The embryo drawn.
+    mother_name : str
+        The cell whose division is drawn.
+    duration : float, default=120
+        Minutes after the division that the lineages are followed for.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+
+    lT = manager[embryo]
+    table = alignment.tables[embryo]
+    names = daughters(mother_name)
+    birth = table.at[names[0], "birth"]
+    end = birth + duration / alignment.frame_minutes(embryo)
+    trees = {n: _cell_tree(lT, table.at[n, "first"], end) for n in names}
+    row = compare.loc[mother_name]
+    known = compare.dropna(subset=["volume ratio"])
+    unequal = known["volume ratio"] > 2**0.5
+    gains = known.gain[unequal].median(), known.gain[~unequal].median()
+    first = alignment.minutes(embryo, birth)
+    width, heaviest = 4.3, 30
+    scale = width / duration
+    largest = max(table.at[n, "volume"] for n in names)
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "Volume reveals what timing cannot see",
+            f"The two daughters of {conklin(mother_name).rstrip('*')} and"
+            " their lineages. Line width: cell volume",
+        )
+        for left, thick, heading, value in (
+            (0.45, False, "Timing only", row["timing"]),
+            (6.72, True, "Timing + volume", row["timing and volume"]),
+        ):
+            _write(ax, left, 5.45, heading, 23, weight="bold", ha="left")
+            for name, low, high in (
+                (names[0], 3.4, 4.9),
+                (names[1], 1.25, 2.75),
+            ):
+                root = lT.labels.get(table.at[name, "first"], name)
+                heights = _leaf_order(trees[name], root)
+                for cell, (t0, t1, children) in trees[name].items():
+                    y = low + heights[cell] * (high - low)
+                    start = alignment.minutes(embryo, float(t0)) - first
+                    stop = alignment.minutes(embryo, t1 + 1.0) - first
+                    size = table.at[cell, "volume"] / largest * heaviest
+                    ax.plot(
+                        [left + start * scale, left + stop * scale],
+                        [y, y],
+                        color=_BLUE,
+                        lw=max(size, 1.5) if thick else 4,
+                        solid_capstyle="butt",
+                    )
+                    if children:
+                        x = left + stop * scale
+                        ys = [
+                            low + heights[c] * (high - low) for c in children
+                        ]
+                        ax.plot(
+                            [x, x],
+                            [min(ys), max(ys)],
+                            color=_INK["axis"],
+                            lw=2,
+                            zorder=1,
+                        )
+            _write(
+                ax,
+                left + width + 0.92,
+                3.1,
+                f"{value:.0%}",
+                48,
+                color=_ORANGE if thick else _INK["muted"],
+                weight="bold",
+                ha="center",
+            )
+        _write(
+            ax,
+            0.45,
+            0.52,
+            f"Over all divisions: +{gains[0] * 100:.0f} points if unequal,"
+            f" +{gains[1] * 100:.0f} if equal",
+            20,
+            color=_INK["secondary"],
+            ha="left",
+        )
+    return fig
+
+
+# Level 5: putting the measures together
+
+
+def showcase_independence(per_cell):
+    """Showcase figure: timing and geometry vary independently.
+
+    The measures are linked by their rank correlations across the cells, in
+    a line as wide as the correlation. Between the two groups, no line is
+    drawn: the largest correlation there is printed instead.
+
+    Parameters
+    ----------
+    per_cell : pandas.DataFrame
+        One row per cell, one column per measure of variability.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Circle, Ellipse
+
+    groups = {
+        "Timing": (
+            3.0,
+            "#e6f0fb",
+            ("division time", "cycle length", "lineage tree"),
+        ),
+        "Space": (
+            10.33,
+            "#fde8dd",
+            ("neighbourhood", "volume", "position"),
+        ),
+    }
+    corners = ((0, 1.72), (-1.55, -0.95), (1.55, -0.95))
+    measures = [m for _, _, names in groups.values() for m in names]
+    table = per_cell[measures].corr(method="spearman")
+    across = table.loc[list(groups["Timing"][2]), list(groups["Space"][2])]
+    y0 = 3.05
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "Timing and space vary independently",
+            "How much each cell varies in six measures. Line width:"
+            " correlation",
+        )
+        for heading, (x0, color, names) in groups.items():
+            ax.add_patch(
+                Ellipse(
+                    (x0, y0),
+                    5.6,
+                    5.5,
+                    facecolor=color,
+                    edgecolor="none",
+                    zorder=0,
+                )
+            )
+            places = {
+                n: (x0 + dx, y0 + dy)
+                for n, (dx, dy) in zip(names, corners, strict=True)
+            }
+            for a, b in ((0, 1), (0, 2), (1, 2)):
+                first, second = names[a], names[b]
+                (x1, y1), (x2, y2) = places[first], places[second]
+                rho = table.at[first, second]
+                ax.plot(
+                    [x1, x2],
+                    [y1, y2],
+                    color=_INK["secondary"],
+                    lw=26 * abs(rho),
+                    zorder=1,
+                )
+                _write(
+                    ax,
+                    (x1 + x2) / 2,
+                    (y1 + y2) / 2,
+                    f"{rho:.1f}",
+                    20,
+                    weight="bold",
+                    ha="center",
+                    bbox={
+                        "boxstyle": "round,pad=0.22",
+                        "facecolor": "white",
+                        "edgecolor": "none",
+                    },
+                    zorder=3,
+                )
+            for name, (x, y) in places.items():
+                ax.add_patch(
+                    Circle(
+                        (x, y),
+                        0.17,
+                        facecolor=_INK["primary"],
+                        edgecolor="white",
+                        lw=2,
+                        zorder=2,
+                    )
+                )
+                _write(
+                    ax,
+                    x,
+                    y + (0.42 if y > y0 else -0.42),
+                    name.capitalize(),
+                    20,
+                    weight="bold",
+                    ha="center",
+                    zorder=4,
+                )
+            _write(
+                ax,
+                x0,
+                y0 - 0.2,
+                heading,
+                26,
+                color=_INK["secondary"],
+                ha="center",
+            )
+        _write(
+            ax,
+            6.665,
+            y0 + 0.28,
+            f"{abs(across.values).max():.2f}",
+            38,
+            weight="bold",
+            ha="center",
+        )
+        _write(
+            ax,
+            6.665,
+            y0 - 0.42,
+            "at most,\nbetween groups",
+            19,
+            color=_INK["secondary"],
+            ha="center",
+        )
+    return fig
+
+
+def showcase_tissues(effects, order, measures=None):
+    """Showcase figure: the variability of each tissue, all else being equal.
+
+    One row per tissue, with one dot per measure along a scale of
+    variability, from the most precise tissue to the least.
+
+    Parameters
+    ----------
+    effects : dict of {str: pandas.DataFrame}
+        For each measure, the result of ``adjusted_effects``.
+    order : list of str
+        The tissues.
+    measures : list of str, optional
+        The measures, in order; those of ``effects`` by default.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+
+    measures = list(effects) if measures is None else measures
+    tables = {
+        m: effects[m][effects[m].factor == "tissue"].set_index("level")
+        for m in measures
+    }
+    fold = pd.DataFrame({m: t.fold for m, t in tables.items()}).reindex(order)
+    clear = pd.DataFrame(
+        {m: (t.low > 1) | (t.high < 1) for m, t in tables.items()}
+    ).reindex(order)
+    means = np.log2(fold.astype(float)).mean(axis=1).sort_values()
+    low, high = np.log2(0.3), np.log2(2.6)
+    left, right = 3.1, 12.7
+    scale = (right - left) / (high - low)
+    rows = np.linspace(5.32, 1.12, len(means))
+    best = means.index[0]
+
+    def where(value):
+        """Horizontal position of a fold on the figure.
+
+        Parameters
+        ----------
+        value : float
+            The variability relative to the average tissue.
+
+        Returns
+        -------
+        float
+            The position, in inches.
+        """
+        return left + (np.log2(value) - low) * scale
+
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "The neural plate is the most precise tissue",
+            f"{len(measures)} measures per tissue, at equal time and cell"
+            " size; filled: significant",
+        )
+        for tick in (0.5, 1, 2):
+            ax.plot(
+                [where(tick)] * 2,
+                [0.82, 5.62],
+                color=_INK["axis"] if tick == 1 else _INK["grid"],
+                lw=2 if tick == 1 else 1.4,
+                zorder=0.5,
+            )
+        for y, tissue in zip(rows, means.index, strict=True):
+            lead = tissue == best
+            color = _BLUE if lead else _GRAY
+            if lead:
+                ax.fill_between(
+                    [0.3, 12.88],
+                    y - 0.27,
+                    y + 0.27,
+                    color="#e6f0fb",
+                    lw=0,
+                    zorder=0,
+                )
+            _write(
+                ax,
+                left - 0.2,
+                y,
+                tissue.capitalize(),
+                23 if lead else 20,
+                color=None if lead else _INK["secondary"],
+                weight="bold" if lead else "normal",
+                ha="right",
+            )
+            values = fold.loc[tissue].dropna().astype(float)
+            for m, value in values.items():
+                filled = bool(clear.at[tissue, m])
+                ax.plot(
+                    where(value),
+                    y,
+                    "o",
+                    ms=15,
+                    mfc=color if filled else "white",
+                    mec=color,
+                    mew=2.2,
+                    zorder=2,
+                )
+        for tick, text in (
+            (0.5, f"0.5{_TIMES}"),
+            (1, "Average"),
+            (2, f"2{_TIMES}"),
+        ):
+            _write(
+                ax,
+                where(tick),
+                0.56,
+                text,
+                19,
+                color=_INK["secondary"],
+                ha="center",
+            )
+        _write(
+            ax,
+            (where(0.5) + where(1)) / 2,
+            0.56,
+            f"{_LEFT_ARROW} more precise",
+            19,
+            color=_INK["primary"],
+            ha="center",
+        )
+        _write(
+            ax,
+            (where(1) + where(2)) / 2,
+            0.56,
+            f"less precise {_ARROW}",
+            19,
+            color=_INK["primary"],
+            ha="center",
+        )
+    return fig
+
+
+def showcase_kin(cycles):
+    """Showcase figure: timing errors are shared, not inherited.
+
+    The deviation of a cell in an embryo is its cycle length minus its median
+    over the embryos. Each row is a kind of relatives, with a small family
+    tree, one dot per embryo for the correlation of their deviations and the
+    median of these dots.
+
+    Parameters
+    ----------
+    cycles : pandas.DataFrame
+        Cycle lengths in reference minutes, indexed by cell name, one column
+        per embryo.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Circle
+
+    rows = (
+        ("sister", "Two sisters", 4.3, _BLUE),
+        ("homologue", "Left and right", 2.9, _BLUE),
+        ("mother", "Mother, daughter", 1.5, _ORANGE),
+    )
+    left, right = 5.2, 11.1
+    scale = (right - left) / 2
+    centre = (left + right) / 2
+
+    def family(x, y, relation):
+        """Draw a small family tree with the two cells compared in colour.
+
+        Parameters
+        ----------
+        x, y : float
+            The centre of the tree.
+        relation : str
+            The relation drawn, as in ``related_deviations``.
+        """
+        if relation == "homologue":
+            places = {"one": (x - 0.36, y), "two": (x + 0.36, y)}
+            colored = set(places)
+            ax.plot(
+                [x, x],
+                [y - 0.38, y + 0.38],
+                color=_INK["axis"],
+                lw=2,
+                ls=(0, (2, 2)),
+            )
+        else:
+            places = {
+                "mother": (x, y + 0.27),
+                "one": (x - 0.27, y - 0.27),
+                "two": (x + 0.27, y - 0.27),
+            }
+            colored = {"one", "two" if relation == "sister" else "mother"}
+            for name in ("one", "two"):
+                ax.plot(
+                    *zip(places["mother"], places[name], strict=True),
+                    color=_INK["axis"],
+                    lw=2.4,
+                    zorder=1,
+                )
+        for name, place in places.items():
+            ax.add_patch(
+                Circle(
+                    place,
+                    0.16,
+                    facecolor=_BLUE if name in colored else _INK["empty"],
+                    edgecolor="white" if name in colored else _INK["axis"],
+                    lw=1.5,
+                    zorder=2,
+                )
+            )
+
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "Timing is shared with sisters, not inherited",
+            "Do two related cells run late together? Correlation, one dot"
+            " per embryo",
+        )
+        ax.fill_between(
+            [centre, right], 0.95, 5.0, color="#e6f0fb", lw=0, zorder=0
+        )
+        ax.plot(
+            [centre, centre], [0.95, 5.0], color=_INK["axis"], lw=2, zorder=1
+        )
+        for x, text, align in (
+            (centre - 0.12, f"{_LEFT_ARROW} opposite", "right"),
+            (centre + 0.12, f"together {_ARROW}", "left"),
+        ):
+            _write(ax, x, 5.25, text, 19, color=_INK["secondary"], ha=align)
+        for tick in (-1, 0, 1):
+            _write(
+                ax,
+                centre + tick * scale,
+                0.68,
+                f"{tick}".replace("-", _MINUS),
+                19,
+                color=_INK["secondary"],
+                ha="center",
+            )
+        _write(
+            ax, 12.05, 5.25, "Median", 19, color=_INK["secondary"], ha="center"
+        )
+        for relation, text, y, color in rows:
+            pairs = related_deviations(cycles, relation)
+            values = [
+                np.corrcoef(s["first"], s["second"])[0, 1]
+                for _, s in pairs.groupby("embryo")
+            ]
+            family(0.95, y, relation)
+            _write(ax, 1.65, y, text, 22, weight="bold", ha="left")
+            ax.plot(
+                centre + np.array(values) * scale,
+                [y] * len(values),
+                "o",
+                ms=18,
+                color=color,
+                alpha=0.75,
+                mec="white",
+                mew=1.5,
+                ls="none",
+                zorder=3,
+            )
+            _write(
+                ax,
+                12.05,
+                y,
+                f"{np.median(values):.2f}".replace("-", _MINUS),
+                30,
+                weight="bold",
+                ha="center",
+            )
+    return fig
+
+
+def showcase_exception(b77, volumes):
+    """Showcase figure: B7.7, one division that comes in two versions.
+
+    Each version is a small lineage, with its cells drawn to scale, and
+    ticks at the divisions of each embryo side.
+
+    Parameters
+    ----------
+    b77 : pandas.DataFrame
+        One row per side of each embryo, with the columns ``B7.7 divides
+        (min)``, ``volume B8.14 / B8.13`` and ``B8.14 divides (min)``.
+    volumes : pandas.DataFrame
+        Fraction of the volume of the embryo, indexed by cell name, one
+        column per embryo.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Circle
+
+    table = b77.astype(float)
+    unequal = table["volume B8.14 / B8.13"] > 3
+    start, stop = 300, 400
+    left, right = 2.9, 12.75
+    scale = (right - left) / (stop - start)
+    first = table.loc[unequal, "B7.7 divides (min)"]
+    second = table.loc[unequal, "B8.14 divides (min)"].dropna()
+    late = table.loc[~unequal, "B7.7 divides (min)"]
+    whole = volumes.loc[["b7.0007_", "b7.0007*"]].stack().median()
+    ratio = table.loc[unequal, "volume B8.14 / B8.13"].median()
+    tiny = whole / (1 + ratio)
+    size = 0.46 / whole ** (1 / 3)
+
+    def where(value):
+        """Horizontal position of a time on the figure.
+
+        Parameters
+        ----------
+        value : float or numpy.ndarray
+            The time, in minutes.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            The position, in inches.
+        """
+        return left + (value - start) * scale
+
+    def branches(color, lines, cells):
+        """Draw a lineage and its cells.
+
+        Parameters
+        ----------
+        color : str
+            The colour.
+        lines : list of tuple
+            The segments, as ``(x0, y0, x1, y1)``.
+        cells : list of tuple
+            The cells, as ``(x, y, volume)``.
+        """
+        for x0, y0, x1, y1 in lines:
+            ax.plot(
+                [x0, x1],
+                [y0, y1],
+                color=color,
+                lw=4,
+                solid_capstyle="round",
+                zorder=1,
+            )
+        for x, y, volume in cells:
+            ax.add_patch(
+                Circle(
+                    (x, y),
+                    volume ** (1 / 3) * size,
+                    facecolor=color,
+                    edgecolor="white",
+                    lw=2,
+                    zorder=2,
+                )
+            )
+
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "One division, two versions",
+            f"B7.7 on {len(table)} embryo sides, cells to scale: biology or"
+            " segmentation?",
+        )
+        ax.fill_between(
+            where(np.array([late.min() - 2.5, second.max() + 2.5])),
+            1.05,
+            5.6,
+            color="#fde8dd",
+            lw=0,
+            zorder=0,
+        )
+        tip = where(stop)
+        split, end = where(first.median()), where(second.median())
+        y = 4.1
+        _write(ax, 0.45, y, f"{unequal.sum()} sides", 26, weight="bold")
+        branches(
+            _BLUE,
+            [
+                (left, y, split, y),
+                (split, y + 0.62, split, y - 0.62),
+                (split, y + 0.62, tip, y + 0.62),
+                (split, y - 0.62, end, y - 0.62),
+                (end, y - 0.3, end, y - 0.94),
+                (end, y - 0.3, tip, y - 0.3),
+                (end, y - 0.94, tip, y - 0.94),
+            ],
+            [
+                (where(308), y, whole),
+                ((split + end) / 2, y + 0.62, tiny),
+                ((split + end) / 2, y - 0.62, whole - tiny),
+            ],
+        )
+        y = 1.95
+        _write(ax, 0.45, y, f"{(~unequal).sum()} sides", 26, weight="bold")
+        split = where(late.median())
+        branches(
+            _ORANGE,
+            [
+                (left, y, split, y),
+                (split, y + 0.42, split, y - 0.42),
+                (split, y + 0.42, tip, y + 0.42),
+                (split, y - 0.42, tip, y - 0.42),
+            ],
+            [
+                (where(308), y, whole),
+                (where(391), y + 0.42, whole / 2),
+                (where(391), y - 0.42, whole / 2),
+            ],
+        )
+        for times, color, low in (
+            (pd.concat([first, second]), _BLUE, 5.3),
+            (late, _ORANGE, 1.08),
+        ):
+            for tick in where(times.values):
+                ax.plot([tick] * 2, [low, low + 0.2], color=color, lw=2.6)
+        for minutes in (320, 350, 380):
+            _write(
+                ax,
+                where(minutes),
+                0.68,
+                f"{minutes} min",
+                19,
+                color=_INK["secondary"],
+                ha="center",
+            )
+    return fig
+
+
+# --------------------------------------------------------------------------
+# Showcase figures, second set
+# --------------------------------------------------------------------------
+
+# Level 1: the whole embryo
+
+
+def _minutes_axis(ax, scale, left, start, stop, y, step=20):
+    """Write a time axis in minutes along the bottom of a canvas figure.
+
+    Parameters
+    ----------
+    ax : matplotlib.axes.Axes
+        The canvas, in inches (see ``_showcase_canvas``).
+    scale : float
+        Inches per minute.
+    left : float
+        Position of ``start``, in inches.
+    start, stop : float
+        The first and last minutes of the axis.
+    y : float
+        Height of the axis, in inches.
+    step : int, default=20
+        Minutes between two labels.
+    """
+    first = int(np.ceil(start / step) * step)
+    for minutes in range(first, int(stop) + 1, step):
+        x = left + (minutes - start) * scale
+        ax.plot([x, x], [y, y - 0.08], color=_INK["axis"], lw=1.2)
+        _write(
+            ax,
+            x,
+            y - 0.3,
+            f"{minutes}",
+            18,
+            color=_INK["secondary"],
+            ha="center",
+        )
+    _write(
+        ax,
+        left - 0.15,
+        y - 0.3,
+        "min",
+        18,
+        color=_INK["secondary"],
+        ha="right",
+    )
+
+
+def showcase_bursts(division, alignment, embryos, window=(246, 392)):
+    """Showcase figure: the cells divide in bursts, at the same times.
+
+    One row per embryo, with a tick at each time point where cells divide,
+    on the common clock, under the number of divisions per minute of an
+    embryo.
+
+    Parameters
+    ----------
+    division : pandas.DataFrame
+        Division time of each cell in each embryo, in minutes post
+        fertilization (see ``event_minutes``).
+    alignment : TimeAlignment
+        The alignment of the embryos, for the part of the clock that each
+        movie covers.
+    embryos : list of str
+        The embryos, from the top.
+    window : tuple of (float, float), default=(246, 392)
+        The minutes shown.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Rectangle
+
+    left, right = 1.6, 12.88
+    scale = (right - left) / (window[1] - window[0])
+    filmed = {
+        e: [
+            alignment.start_minutes + alignment.interval * f
+            for f in alignment.coverage[e]
+        ]
+        for e in embryos
+    }
+    edges = np.arange(window[0], window[1] + 2, 2.0)
+    found = np.zeros(len(edges) - 1)
+    covering = np.zeros(len(edges) - 1)
+    for e in embryos:
+        found += np.histogram(division[e].dropna(), edges)[0]
+        low, high = filmed[e]
+        covering += (edges[:-1] >= low) & (edges[1:] <= high)
+    rate = found / np.maximum(covering, 1) / 2
+    peaks = [
+        i
+        for i in range(2, len(rate) - 2)
+        if rate[i] >= max(rate[i - 2 : i + 3]) and rate[i] > 0.4 * rate.max()
+    ]
+    top, step, height = 4.12, 0.5, 0.4
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "Cells divide in bursts, in step across embryos",
+            f"Ticks: divisions in {len(embryos)} embryos, on the common"
+            " clock",
+        )
+        x = left + (edges - window[0]) * scale
+        base = top + height + 0.18
+        ax.fill_between(
+            np.repeat(x, 2)[1:-1],
+            base,
+            base + np.repeat(rate, 2) / rate.max() * 1.05,
+            color=_NAVY,
+            lw=0,
+        )
+        for i in peaks:
+            middle = (edges[i] + edges[i + 1]) / 2
+            xm = left + (middle - window[0]) * scale
+            ax.plot(
+                [xm, xm],
+                [top - (len(embryos) - 1) * step - 0.05, base],
+                color=_INK["axis"],
+                lw=1.3,
+                ls=(0, (3, 3)),
+                zorder=0.8,
+            )
+        for row, e in enumerate(embryos):
+            y = top - row * step
+            low = max(filmed[e][0], window[0])
+            high = min(filmed[e][1], window[1])
+            ax.add_patch(
+                Rectangle(
+                    (left + (low - window[0]) * scale, y),
+                    (high - low) * scale,
+                    height,
+                    facecolor=_INK["empty"],
+                    edgecolor="none",
+                    zorder=0.5,
+                )
+            )
+            times = division[e].dropna()
+            times = times[times.between(*window)]
+            ax.vlines(
+                left + (times.values - window[0]) * scale,
+                y,
+                y + height,
+                color=_BLUE,
+                lw=1.4,
+                alpha=0.85,
+            )
+            _write(
+                ax,
+                left - 0.15,
+                y + height / 2,
+                _short(e).capitalize(),
+                17,
+                color=_INK["secondary"],
+                ha="right",
+            )
+        _write(
+            ax,
+            left - 0.15,
+            base + 0.5,
+            "All",
+            17,
+            color=_INK["secondary"],
+            ha="right",
+        )
+        _minutes_axis(
+            ax,
+            scale,
+            left,
+            window[0],
+            window[1],
+            top - (len(embryos) - 1) * step - 0.12,
+        )
+    return fig
+
+
+def cell_snapshots(lT, sizes):
+    """Positions and volumes of all the cells of an embryo at some stages.
+
+    Parameters
+    ----------
+    lT : LineageTree
+        An embryo.
+    sizes : sequence of int
+        The stages, as numbers of cells; each is taken at the first time
+        point with the number of cells closest to it.
+
+    Returns
+    -------
+    dict of {int: tuple}
+        For each stage, the time point, the number of cells, and the
+        positions and the volumes of the cells (arrays).
+    """
+    counts = cell_counts(lT)
+    out = {}
+    for size in sizes:
+        t = int((counts - size).abs().idxmin())
+        nodes = lT.time_nodes[t]
+        out[size] = (
+            t,
+            int(counts[t]),
+            np.array([lT.pos[n] for n in nodes], dtype=float),
+            np.array([lT.volume[n] for n in nodes], dtype=float),
+        )
+    return out
+
+
+def showcase_volume_kept(snapshots, totals, embryo):
+    """Showcase figure: the embryo does not grow while its cells multiply.
+
+    Snapshots of one embryo with its cells drawn to scale, seen from the
+    side, the nearer cells darker and on top, and the change of the total
+    volume of every embryo.
+
+    Parameters
+    ----------
+    snapshots : dict of {int: tuple}
+        For each stage, the time point, the number of cells, and the
+        positions and volumes of the cells (arrays).
+    totals : dict of {str: pandas.Series}
+        Total volume of the cells of each embryo at each time point (see
+        ``embryo_volume``).
+    embryo : str
+        The embryo of the snapshots.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Circle
+
+    first = next(iter(snapshots.values()))
+    centre = first[2].mean(axis=0)
+    _, vectors = np.linalg.eigh(np.cov((first[2] - centre).T))
+    view = vectors[:, ::-1].T
+    radius = {
+        n: (3 * v / (4 * np.pi)) ** (1 / 3)
+        for n, (_, _, _, v) in snapshots.items()
+    }
+    extent = max(
+        np.abs((p - p.mean(axis=0)) @ view[:2].T).max() + radius[n].max()
+        for n, (_, _, p, _) in snapshots.items()
+    )
+    scale = 1.42 / extent
+    total = totals[embryo]
+    loss = pd.Series(
+        {e: s.iloc[-1] / s.iloc[0] - 1 for e, s in totals.items()}
+    )
+    shade = _ramp("#e6f0fb", "#8fbdf0", _BLUE)
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            f"From {min(snapshots)} to {max(snapshots)} cells, the embryo"
+            " keeps its volume",
+            f"{_short(embryo).capitalize()}, cells to scale, seen from the"
+            " side",
+        )
+        for k, (n, (t, count, points, _)) in enumerate(snapshots.items()):
+            x0, y0 = 1.95 + k * 3.15, 3.6
+            flat = (points - points.mean(axis=0)) @ view.T
+            order = np.argsort(flat[:, 2])
+            depth = (flat[order, 2] - flat[:, 2].min()) / np.ptp(flat[:, 2])
+            for i, d in zip(order, depth, strict=True):
+                ax.add_patch(
+                    Circle(
+                        (x0 + flat[i, 0] * scale, y0 + flat[i, 1] * scale),
+                        radius[n][i] * scale,
+                        facecolor=shade(0.1 + 0.9 * d),
+                        edgecolor="white",
+                        lw=0.9 if count < 300 else 0.5,
+                    )
+                )
+            _write(
+                ax,
+                x0,
+                1.62,
+                f"{count} cells",
+                24,
+                weight="bold",
+                ha="center",
+            )
+            _write(
+                ax,
+                x0,
+                1.12,
+                f"{total[t] / total.iloc[0]:.0%} of the volume",
+                19,
+                color=_INK["secondary"],
+                ha="center",
+            )
+        _write(
+            ax,
+            0.45,
+            0.5,
+            f"All {len(totals)} embryos: {_MINUS}{-loss.max():.0%} to"
+            f" {_MINUS}{-loss.min():.0%} of volume over their movies",
+            20,
+            color=_INK["secondary"],
+            ha="left",
+        )
+    return fig
+
+
+# Level 2: following one named cell
+
+
+def showcase_one_pace(cycles, min_cells=5):
+    """Showcase figure: every lineage of an embryo keeps the same pace.
+
+    Each embryo is a spirit level: the bubbles are its generations and
+    founder lines, at the median ratio of their cycles to the median of the
+    same cells over the embryos. One clock per embryo puts them all at the
+    centre.
+
+    Parameters
+    ----------
+    cycles : pandas.DataFrame
+        Cycle lengths in reference minutes, indexed by cell name, one column
+        per embryo (see ``cycle_lengths``).
+    min_cells : int, default=5
+        Groups with fewer cells in an embryo are not drawn.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Circle, FancyBboxPatch
+
+    ratio = cycles.div(cycles.median(axis=1), axis=0)
+    groups = pd.DataFrame(
+        {
+            "generation": [parse_name(n)[1] for n in ratio.index],
+            "line": [founder(n) for n in ratio.index],
+        },
+        index=ratio.index,
+    )
+    bubbles = {}
+    for e in ratio:
+        r = ratio[e].dropna()
+        values = []
+        for column in groups:
+            by = r.groupby(groups[column].reindex(r.index))
+            medians, sizes = by.median(), by.size()
+            values += list(medians[sizes >= min_cells].values)
+        if values:
+            bubbles[e] = np.array(values)
+    spread = max(np.abs(v - 1).max() for v in bubbles.values())
+    left, right, span = 2.5, 11.3, 0.1
+    scale = (right - left) / (2 * span)
+    centre = (left + right) / 2
+    step = 4.6 / len(bubbles)
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "One pace for the whole embryo",
+            "Cell cycles against the median embryo: one bubble per"
+            " generation or founder line",
+        )
+        for k, (e, values) in enumerate(bubbles.items()):
+            y = 5.0 - (k + 0.5) * step
+            ax.add_patch(
+                FancyBboxPatch(
+                    (left, y - 0.24),
+                    right - left,
+                    0.48,
+                    boxstyle="round,pad=0,rounding_size=0.24",
+                    facecolor="#eef5ec",
+                    edgecolor=_INK["axis"],
+                    lw=1.6,
+                )
+            )
+            for offset in (-0.05, 0.05):
+                ax.plot(
+                    [centre + offset * scale] * 2,
+                    [y - 0.24, y + 0.24],
+                    color=_INK["axis"],
+                    lw=1.6,
+                )
+            for value in values:
+                ax.add_patch(
+                    Circle(
+                        (centre + (value - 1) * scale, y),
+                        0.17,
+                        facecolor="white",
+                        edgecolor=_BLUE,
+                        lw=2,
+                        alpha=0.8,
+                    )
+                )
+            _write(
+                ax,
+                left - 0.2,
+                y,
+                _short(e).capitalize(),
+                19,
+                color=_INK["secondary"],
+                ha="right",
+            )
+        for offset in (-span, -0.05, 0.05, span):
+            _write(
+                ax,
+                centre + offset * scale,
+                5.3,
+                f"{offset:+.0%}".replace("-", _MINUS),
+                17,
+                color=_INK["secondary"],
+                ha="center",
+            )
+        _write(
+            ax,
+            12.1,
+            3.0,
+            f"\N{PLUS-MINUS SIGN}{spread:.0%}",
+            40,
+            weight="bold",
+            ha="center",
+        )
+        _write(
+            ax,
+            12.1,
+            2.35,
+            "at most",
+            19,
+            color=_INK["secondary"],
+            ha="center",
+        )
+    return fig
+
+
+def showcase_sister_timing(asynchrony, volumes, min_count=6):
+    """Showcase figure: sisters divide together, unless one is smaller.
+
+    Each pair of sisters is placed at the mean delay between their
+    divisions. The synchronous pairs pile up near zero; the pairs whose
+    delay is programmed are drawn as their two cells, to scale.
+
+    Parameters
+    ----------
+    asynchrony : pandas.DataFrame
+        Division time of the odd daughter minus that of its sister (see
+        ``sister_asynchrony``).
+    volumes : pandas.DataFrame
+        Fraction of the volume of the embryo, indexed by cell name, one
+        column per embryo.
+    min_count : int, default=6
+        Pairs observed fewer times are left out.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Circle
+
+    pairs = asynchrony.groupby("mother").difference.agg(
+        ["mean", "std", "count"]
+    )
+    pairs = pairs[pairs["count"] >= min_count]
+    programmed = pairs[
+        (pairs["mean"].abs() > 2 * pairs["std"]) & (pairs["mean"].abs() > 5)
+    ]
+    synchronous = pairs[pairs["mean"].abs() <= 2]
+    left, right, stop = 1.0, 12.6, 60
+    scale = (right - left) / stop
+    base = 1.3
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "Sisters divide together, unless one is smaller",
+            f"Delay between the divisions of two sisters, {len(pairs)} pairs."
+            " Blue: first, orange: late, to scale",
+        )
+        ax.plot([left, right], [base, base], color=_INK["axis"], lw=1.4)
+        others = pairs.drop(index=programmed.index)["mean"].abs().sort_values()
+        stacks = {}
+        for value in others:
+            column = int(value * scale // 0.18)
+            level = stacks.get(column, 0)
+            stacks[column] = level + 1
+            ax.add_patch(
+                Circle(
+                    (left + value * scale, base + 0.14 + level * 0.18),
+                    0.085,
+                    facecolor=_GRAY,
+                    edgecolor="white",
+                    lw=0.8,
+                )
+            )
+        _write(
+            ax,
+            left - 0.05,
+            base + 0.55 + max(stacks.values()) * 0.18,
+            f"{len(synchronous)} pairs\nwithin 2 min",
+            19,
+            weight="bold",
+            ha="left",
+            linespacing=1.15,
+        )
+        size, levels, placed = 0.3, (2.25, 3.25, 4.25, 5.25), []
+        for m, row in (
+            programmed.assign(delay=programmed["mean"].abs())
+            .sort_values("delay")
+            .iterrows()
+        ):
+            odd, even = daughters(m + "_")
+            first, late = (odd, even) if row["mean"] < 0 else (even, odd)
+            ratio = np.nanmedian(
+                volumes.loc[first].values / volumes.loc[late].values
+            )
+            large = size if ratio >= 1 else size * ratio ** (1 / 3)
+            small = size / ratio ** (1 / 3) if ratio >= 1 else size
+            name = conklin(m + "_")
+            x = left + row["delay"] * scale
+            span = (
+                x - 2 * large - 0.1,
+                x + 2 * small + 0.25 + 0.15 * len(name),
+            )
+            y = next(
+                level
+                for level in levels
+                if all(
+                    other != level or span[0] > b or span[1] < a
+                    for (a, b), other in placed
+                )
+            )
+            placed.append((span, y))
+            ax.plot([x, x], [base, y], color=_INK["axis"], lw=1.2, zorder=0)
+            for centre, radius, color in (
+                (x - large, large, _BLUE),
+                (x + small, small, _ORANGE),
+            ):
+                ax.add_patch(
+                    Circle(
+                        (centre, y),
+                        radius,
+                        facecolor=color,
+                        edgecolor="white",
+                        lw=1.5,
+                    )
+                )
+            _write(
+                ax,
+                x + 2 * small + 0.12,
+                y,
+                name,
+                19,
+                weight="bold",
+                ha="left",
+            )
+        for minutes in range(0, stop + 1, 10):
+            x = left + minutes * scale
+            ax.plot([x, x], [base, base - 0.08], color=_INK["axis"], lw=1.2)
+            _write(
+                ax,
+                x,
+                base - 0.32,
+                f"{minutes}",
+                18,
+                color=_INK["secondary"],
+                ha="center",
+            )
+        _write(
+            ax,
+            right,
+            base - 0.7,
+            "minutes between the two sisters",
+            18,
+            color=_INK["secondary"],
+            ha="right",
+        )
+    return fig
+
+
+def showcase_size_noise(volume_table, bins=(-11, -10, -9, -8, -7, -6, -5)):
+    """Showcase figure: smaller cells have less reproducible volumes.
+
+    Cells are grouped by size and drawn to scale, under the median relative
+    difference of the volume of the same cell between two embryos.
+
+    Parameters
+    ----------
+    volume_table : pandas.DataFrame
+        Comparisons of volumes with the columns ``comparison``,
+        ``difference`` and ``log size`` (see ``pair_differences`` and
+        ``annotate``).
+    bins : sequence of float
+        Edges of the groups, in log2 of the fraction of the embryo.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Circle, FancyBboxPatch
+
+    between = volume_table[volume_table.comparison == "between embryos"]
+    groups = pd.cut(between["log size"], list(bins))
+    medians = between.groupby(groups, observed=True).difference.median()
+    step = 12.4 / len(medians)
+    largest = 2 ** ((bins[-1] + bins[-2]) / 2)
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "Smaller cells, noisier volumes",
+            "Volume difference of the same cell in two embryos, by cell size",
+        )
+        for k, (interval, value) in enumerate(medians.items()):
+            x = 0.45 + (k + 0.5) * step
+            size = 2**interval.mid
+            radius = 0.62 * (size / largest) ** (1 / 3)
+            ax.add_patch(
+                Circle(
+                    (x, 1.55),
+                    radius,
+                    facecolor=_BLUE,
+                    edgecolor="none",
+                )
+            )
+            height = value / medians.max() * 3.05
+            ax.add_patch(
+                FancyBboxPatch(
+                    (x - 0.42, 2.42),
+                    0.84,
+                    height,
+                    boxstyle="round,pad=0,rounding_size=0.06",
+                    facecolor=_ORANGE if value == medians.max() else "#f6c4ad",
+                    edgecolor="none",
+                )
+            )
+            _write(
+                ax,
+                x,
+                2.42 + height + 0.3,
+                f"{value:.0%}",
+                26,
+                weight="bold",
+                ha="center",
+            )
+            _write(
+                ax,
+                x,
+                0.62,
+                f"{size * 100:.2g}%",
+                18,
+                color=_INK["secondary"],
+                ha="center",
+            )
+        _write(
+            ax,
+            0.45,
+            0.25,
+            "cell volume, as a share of the embryo",
+            16,
+            color=_INK["muted"],
+            ha="left",
+        )
+    return fig
+
+
+# Level 3: space, and the two sides of the embryo
+
+
+def division_angles(manager, alignment, embryos, min_embryos=4):
+    """How much the direction of each division varies across embryos.
+
+    Each embryo is registered onto the reference at the time of each
+    division (see ``rotation_to``), and the vector from one named daughter
+    to the other is rotated into the reference, so that the direction
+    counts, not only the axis.
+
+    Parameters
+    ----------
+    manager : LineageTreeManager
+        The embryos.
+    alignment : TimeAlignment
+        Their alignment, with their cell tables.
+    embryos : list of str
+        The embryos compared.
+    min_embryos : int, default=4
+        Divisions seen in fewer embryos are left out.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Indexed by the mother, with the median angle between the direction
+        of the division in each embryo and their mean direction
+        (``median angle``, in degrees) and the number of ``embryos``.
+    """
+    rotations, rows = {}, []
+    for e in embryos:
+        table = division_table(
+            manager[e], alignment.tables[e], alignment.frame_minutes(e)
+        )
+        for mother_name, d in table.iterrows():
+            t_ref = frame_at(
+                alignment,
+                alignment.reference,
+                alignment.to_reference(e, d.frame),
+            )
+            if t_ref is None:
+                continue
+            key = (e, d.frame)
+            if key not in rotations:
+                rotations[key] = rotation_to(
+                    manager, e, int(d.frame), alignment.reference, t_ref
+                )
+            v = rotations[key] @ np.array([d.x, d.y, d.z])
+            rows.append((mother_name, v / np.linalg.norm(v)))
+    angles = {}
+    for m, group in pd.DataFrame(rows, columns=["mother", "v"]).groupby(
+        "mother"
+    ):
+        if len(group) < min_embryos:
+            continue
+        vectors = np.stack(group.v.values)
+        mean = vectors.mean(axis=0)
+        mean /= np.linalg.norm(mean)
+        angle = np.degrees(np.arccos(np.clip(vectors @ mean, -1, 1)))
+        angles[m] = {"median angle": np.median(angle), "embryos": len(group)}
+    return pd.DataFrame.from_dict(angles, orient="index")
+
+
+def _random_angles(embryos, seed=0):
+    """Median angles of random directions to their mean direction.
+
+    Parameters
+    ----------
+    embryos : sequence of int
+        For each division, the number of embryos that show it.
+    seed : int, default=0
+        Seed of the random generator.
+
+    Returns
+    -------
+    numpy.ndarray
+        One median angle per division, in degrees, as if the directions of
+        the divisions were drawn at random.
+    """
+    rng = np.random.default_rng(seed)
+    out = []
+    for k in embryos:
+        vectors = rng.normal(size=(int(k), 3))
+        vectors /= np.linalg.norm(vectors, axis=1)[:, None]
+        mean = vectors.mean(axis=0)
+        mean /= np.linalg.norm(mean)
+        out.append(
+            np.median(np.degrees(np.arccos(np.clip(vectors @ mean, -1, 1))))
+        )
+    return np.array(out)
+
+
+def showcase_orientation(angles, seed=0):
+    """Showcase figure: the cells divide in the same direction everywhere.
+
+    Each needle is a division, at the median angle between its direction in
+    each embryo and the mean direction; random directions, drawn for the
+    same numbers of embryos, would give the second fan.
+
+    Parameters
+    ----------
+    angles : pandas.DataFrame
+        One row per division, with the columns ``median angle`` (degrees)
+        and ``embryos``.
+    seed : int, default=0
+        Seed of the random directions.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.collections import LineCollection
+    from matplotlib.patches import Arc
+
+    measured = angles["median angle"].values
+    random = _random_angles(angles.embryos.values, seed)
+    radius = 4.45
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "Cells divide in the same direction in every embryo",
+            f"One needle per division ({len(measured)}): its typical angle"
+            " to the mean direction",
+        )
+        for x0, values, color, heading in (
+            (0.6, measured, _BLUE, "Measured"),
+            (6.75, random, _GRAY, "If random"),
+        ):
+            y0 = 0.7
+            theta = np.radians(np.minimum(values, 90))
+            ax.add_collection(
+                LineCollection(
+                    [
+                        [
+                            (x0, y0),
+                            (x0 + radius * np.cos(t), y0 + radius * np.sin(t)),
+                        ]
+                        for t in theta
+                    ],
+                    colors=color,
+                    linewidths=1.5,
+                    alpha=0.35,
+                )
+            )
+            for degrees in (30, 60, 90):
+                t = np.radians(degrees)
+                ax.plot(
+                    [x0, x0 + (radius + 0.1) * np.cos(t)],
+                    [y0, y0 + (radius + 0.1) * np.sin(t)],
+                    color=_INK["grid"],
+                    lw=1.2,
+                    zorder=0,
+                )
+                _write(
+                    ax,
+                    x0 + (radius + 0.3) * np.cos(t),
+                    y0 + (radius + 0.3) * np.sin(t),
+                    f"{degrees}\N{DEGREE SIGN}",
+                    16,
+                    color=_INK["muted"],
+                    ha="center",
+                )
+            ax.add_patch(
+                Arc(
+                    (x0, y0),
+                    2 * radius,
+                    2 * radius,
+                    theta1=0,
+                    theta2=90,
+                    color=_INK["grid"],
+                    lw=1.2,
+                )
+            )
+            _write(
+                ax,
+                x0 + radius + 0.95,
+                2.35,
+                f"{np.median(values):.0f}\N{DEGREE SIGN}",
+                50,
+                color=_BLUE if color == _BLUE else _INK["muted"],
+                weight="bold",
+                ha="center",
+            )
+            _write(
+                ax,
+                x0 + radius + 0.95,
+                1.72,
+                heading,
+                19,
+                color=_INK["secondary"],
+                ha="center",
+            )
+    return fig
+
+
+def showcase_two_sides(measures):
+    """Showcase figure: the two sides differ almost as much as two embryos.
+
+    For each measure, the median difference of the same cell between two
+    embryos (left) and between the two sides of one embryo (right), each
+    row scaled to its larger value.
+
+    Parameters
+    ----------
+    measures : dict of {str: pandas.DataFrame}
+        For each measure, the comparisons with the columns ``comparison``
+        and ``difference``.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import FancyBboxPatch
+
+    units = {
+        "division time": "{:.1f} min",
+        "cycle length": "{:.1f} min",
+        "volume": "{:.0%}",
+        "shape": "{:.0%}",
+        "orientation": "{:.0f}\N{DEGREE SIGN}",
+        "position": "{:.2f} radius",
+        "contacts": "{:.0%}",
+    }
+    rows = []
+    for name in units:
+        table = measures[name]
+        medians = table.groupby("comparison").difference.median()
+        rows.append((name, medians["between embryos"], medians["left/right"]))
+    centre, half, width = 6.665, 1.05, 3.75
+    step = 4.55 / len(rows)
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "Left and right differ almost as much as two embryos",
+            "Median difference of the same cell, in seven measures",
+        )
+        _write(
+            ax,
+            centre - half,
+            5.55,
+            "Two embryos",
+            22,
+            weight="bold",
+            ha="right",
+            color=_BLUE,
+        )
+        _write(
+            ax,
+            centre + half,
+            5.55,
+            "Two sides of one embryo",
+            22,
+            weight="bold",
+            ha="left",
+            color=_ORANGE,
+        )
+        for k, (name, between, sides) in enumerate(rows):
+            y = 5.0 - (k + 0.5) * step
+            largest = max(between, sides)
+            form = units[name]
+            for value, sign, color in (
+                (between, -1, _BLUE),
+                (sides, 1, _ORANGE),
+            ):
+                length = value / largest * width
+                start = centre + sign * half
+                ax.add_patch(
+                    FancyBboxPatch(
+                        (start if sign > 0 else start - length, y - 0.2),
+                        length,
+                        0.4,
+                        boxstyle="round,pad=0,rounding_size=0.05",
+                        facecolor=color,
+                        edgecolor="none",
+                    )
+                )
+                _write(
+                    ax,
+                    start + sign * (length + 0.12),
+                    y,
+                    form.format(value),
+                    18,
+                    color=_INK["secondary"],
+                    ha="left" if sign > 0 else "right",
+                )
+            _write(
+                ax,
+                centre,
+                y,
+                name.capitalize(),
+                18,
+                weight="bold",
+                ha="center",
+            )
+    return fig
+
+
+# Level 4: lineage trees
+
+
+def _tree_lines(lT, alignment, embryo, root, end, rank):
+    """Segments of a lineage tree, in minutes and heights from 0 to 1.
+
+    Parameters
+    ----------
+    lT : LineageTree
+        An embryo.
+    alignment : TimeAlignment
+        The alignment of the embryos.
+    embryo : str
+        The name of the embryo.
+    root : int
+        The first node of the lineage.
+    end : int
+        The last time point of the tree.
+    rank : dict of {str: float}
+        A key that sorts the daughters of each cell, the same in every
+        embryo.
+
+    Returns
+    -------
+    list of tuple
+        The segments, as ``((minutes, height), (minutes, height))``.
+    """
+    cells = _cell_tree(lT, root, end)
+    heights = _leaf_order(cells, lT.labels.get(root, root), rank)
+    lines = []
+    for name, (t0, t1, children) in cells.items():
+        begin = alignment.minutes(embryo, float(t0))
+        stop = alignment.minutes(embryo, t1 + 1.0)
+        lines.append(((begin, heights[name]), (stop, heights[name])))
+        if children:
+            ys = [heights[c] for c in children]
+            lines.append(((stop, min(ys)), (stop, max(ys))))
+    return lines
+
+
+def typical_lineages(
+    manager, alignment, lineages, tissues, shown, start, end, min_leaves=3
+):
+    """Pick the lineage of each tissue with the median tree distance.
+
+    Parameters
+    ----------
+    manager : LineageTreeManager
+        The embryos.
+    alignment : TimeAlignment
+        Their alignment.
+    lineages : pandas.DataFrame
+        Distances between the lineages of matched cells (see
+        ``lineage_distances``).
+    tissues : pandas.Series
+        The tissue of each cell name.
+    shown : list of str
+        The tissues.
+    start, end : float
+        The reference time points that bound the lineages.
+    min_leaves : int, default=3
+        Lineages with fewer final cells in the reference embryo are left
+        out, unless the tissue has no other.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Indexed by tissue, with the ``name`` of the lineage, its median
+        distance between embryos (``distance``) and that of the tissue
+        (``tissue distance``).
+    """
+    between = lineages[lineages.comparison == "between embryos"]
+    per_lineage = between.groupby("name").distance.median()
+    lT = manager[alignment.reference]
+    roots = named_nodes(lT, frame_at(alignment, alignment.reference, start))
+    stop = frame_at(alignment, alignment.reference, end)
+    rows = {}
+    for tissue in shown:
+        found = per_lineage[
+            tissues.reindex(per_lineage.index).values == tissue
+        ]
+        leaves = pd.Series(
+            {
+                n: sum(
+                    not c for *_, c in _cell_tree(lT, roots[n], stop).values()
+                )
+                if n in roots
+                else 0
+                for n in found.index
+            }
+        )
+        candidates = (
+            found[leaves >= min_leaves]
+            if (leaves >= min_leaves).any()
+            else found
+        )
+        name = (candidates - found.median()).abs().idxmin()
+        rows[tissue] = {
+            "name": name,
+            "distance": found[name],
+            "tissue distance": found.median(),
+        }
+    return pd.DataFrame(rows).T
+
+
+def showcase_sharp_trees(manager, alignment, typical, start, end, embryos):
+    """Showcase figure: the lineages of some tissues are more reproducible.
+
+    For each tissue, its typical lineage in every embryo, drawn on top of
+    each other: the trees coincide where the embryos agree.
+
+    Parameters
+    ----------
+    manager : LineageTreeManager
+        The embryos.
+    alignment : TimeAlignment
+        Their alignment.
+    typical : pandas.DataFrame
+        The lineage of each tissue (see ``typical_lineages``).
+    start, end : float
+        The reference time points that bound the lineages.
+    embryos : list of str
+        The embryos drawn.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.collections import LineCollection
+
+    first = alignment.minutes(alignment.reference, start)
+    last = alignment.minutes(alignment.reference, end)
+    width, height, low = 2.55, 3.05, 2.25
+    scale = width / (last - first)
+    step = 12.43 / len(typical)
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "Some lineages are sharper than others",
+            f"One typical lineage per tissue: its tree in {len(embryos)}"
+            " embryos, drawn on top of each other",
+        )
+        for k, (tissue, row) in enumerate(typical.iterrows()):
+            x0 = 0.45 + k * step + (step - width) / 2
+            names = set()
+            trees = []
+            for e in embryos:
+                roots = named_nodes(manager[e], frame_at(alignment, e, start))
+                if row["name"] not in roots:
+                    continue
+                stop = frame_at(alignment, e, end)
+                cells = _cell_tree(manager[e], roots[row["name"]], stop)
+                names |= set(cells)
+                trees.append((e, roots[row["name"]], stop))
+            rank = {n: i for i, n in enumerate(sorted(names, key=str))}
+            for e, root, stop in trees:
+                lines = _tree_lines(manager[e], alignment, e, root, stop, rank)
+                ax.add_collection(
+                    LineCollection(
+                        [
+                            [
+                                (x0 + (t - first) * scale, low + y * height)
+                                for t, y in line
+                            ]
+                            for line in lines
+                        ],
+                        colors=_BLUE,
+                        linewidths=3,
+                        alpha=0.3,
+                        capstyle="round",
+                    )
+                )
+            _write(
+                ax,
+                x0 + width / 2,
+                1.42,
+                f"{row['tissue distance']:.0%}",
+                46,
+                weight="bold",
+                ha="center",
+            )
+            _write(
+                ax,
+                x0 + width / 2,
+                0.78,
+                tissue.capitalize(),
+                21,
+                color=_INK["secondary"],
+                ha="center",
+            )
+    return fig
+
+
+def embryo_map(distances):
+    """Place embryos on a plane by their distances (classical scaling).
+
+    Parameters
+    ----------
+    distances : pandas.DataFrame
+        A symmetric matrix of distances between embryos.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The ``x`` and ``y`` of each embryo, in the units of the distances.
+    float
+        The correlation between the distances on the plane and the given
+        ones.
+    """
+    d = distances.values.astype(float)
+    n = len(d)
+    centring = np.eye(n) - np.ones((n, n)) / n
+    inner = -0.5 * centring @ (d**2) @ centring
+    values, vectors = np.linalg.eigh(inner)
+    order = np.argsort(values)[::-1][:2]
+    xy = vectors[:, order] * np.sqrt(np.maximum(values[order], 0))
+    flat = np.linalg.norm(xy[:, None] - xy[None], axis=2)
+    upper = np.triu_indices(n, 1)
+    r = np.corrcoef(flat[upper], d[upper])[0, 1]
+    return pd.DataFrame(xy, index=distances.index, columns=["x", "y"]), r
+
+
+def showcase_reconstructions(lineages, curated, lines=("A", "B")):
+    """Showcase figure: the tree distance spots an odd reconstruction.
+
+    The embryos are placed on a plane so that their distances match the
+    median tree distance between their lineages.
+
+    Parameters
+    ----------
+    lineages : pandas.DataFrame
+        Distances between the lineages of matched cells of all the embryos,
+        with the columns ``embryo``, ``other``, ``name`` and ``distance``.
+    curated : list of str
+        The curated embryos; the others are drawn as uncurated.
+    lines : tuple of str, default=("A", "B")
+        The founder lines whose lineages are used.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Circle
+
+    kept = lineages[[founder(n) in lines for n in lineages.name]]
+    pairs = kept.groupby(["embryo", "other"]).distance.median().unstack()
+    matrix = pairs.combine_first(pairs.T)
+    names = list(matrix.index)
+    matrix = matrix.loc[names, names].fillna(0.0)
+    xy, _ = embryo_map(matrix)
+    span = xy.max() - xy.min()
+    scale = min(9.6 / span.x, 4.3 / span.y)
+    xy = (xy - (xy.max() + xy.min()) / 2) * scale
+    x0, y0 = 7.3, 3.25
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "Tree distance spots the odd reconstruction",
+            "Nine embryos, closer when their vegetal lineages are more alike",
+        )
+        for e, (x, y) in xy.iterrows():
+            good = e in curated
+            ax.add_patch(
+                Circle(
+                    (x0 + x, y0 + y),
+                    0.34,
+                    facecolor=_BLUE if good else _ORANGE,
+                    edgecolor="white",
+                    lw=2,
+                    zorder=3,
+                )
+            )
+            label = _short(e).split()[-1] if good else e.split("-")[-1]
+            _write(
+                ax,
+                x0 + x,
+                y0 + y,
+                label,
+                20 if good else 16,
+                color="white",
+                weight="bold",
+                ha="center",
+                zorder=4,
+            )
+        ax.plot(
+            [10.6, 10.6 + 0.05 * scale],
+            [0.78, 0.78],
+            color=_INK["primary"],
+            lw=3,
+            solid_capstyle="butt",
+        )
+        _write(
+            ax,
+            10.6,
+            0.45,
+            "5% of tree distance",
+            17,
+            color=_INK["secondary"],
+            ha="left",
+        )
+        for y, text, color in (
+            (5.55, "Curated, 2023", _BLUE),
+            (5.0, "Uncurated, 2020", _ORANGE),
+        ):
+            _write(
+                ax, 0.45, y, text, 22, color=color, weight="bold", ha="left"
+            )
+    return fig
+
+
+# Level 5: models of the variability
+
+
+def _period_line(ax, effects, color, label=None, shift=0.0):
+    """Draw the period effects of a model, with their interval.
+
+    Parameters
+    ----------
+    ax : matplotlib.axes.Axes
+        The axes.
+    effects : pandas.DataFrame
+        The result of ``adjusted_effects``.
+    color : str
+        The colour.
+    label : str, optional
+        Written at the end of the line.
+    shift : float, default=0.0
+        Vertical offset of the label, in log2 units.
+    """
+    rows = effects[effects.factor == "period"].copy()
+    rows["minutes"] = rows.level.astype(float)
+    rows = rows.sort_values("minutes")
+    ax.fill_between(
+        rows.minutes, rows.low, rows.high, color=color, alpha=0.12, lw=0
+    )
+    ax.plot(rows.minutes, rows.fold, color=color, lw=3.2)
+    ax.plot(
+        rows.minutes,
+        rows.fold,
+        "o",
+        ms=11,
+        color=color,
+        mec="white",
+        mew=1.8,
+    )
+    if label:
+        ax.text(
+            rows.minutes.iloc[-1] + 4,
+            rows.fold.iloc[-1] * 2**shift,
+            label,
+            color=_INK["primary"],
+            fontsize=19,
+            fontweight="bold",
+            va="center",
+        )
+
+
+def _period_axes(ax, landmarks, limits=(0.4, 2.2), gastrulation="112 cells"):
+    """Set up axes of period effects, with the stages of development.
+
+    Parameters
+    ----------
+    ax : matplotlib.axes.Axes
+        The axes.
+    landmarks : dict of {str: float}
+        Names of stages and their minutes post fertilization.
+    limits : tuple of (float, float), default=(0.4, 2.2)
+        The range of the fold changes.
+    gastrulation : str, default="112 cells"
+        The landmark from which the background is shaded.
+    """
+    from matplotlib.ticker import FixedLocator, NullLocator
+
+    ax.set_yscale("log", base=2)
+    ax.set_ylim(*limits)
+    ax.yaxis.set_major_locator(FixedLocator([0.5, 1, 2]))
+    ax.yaxis.set_minor_locator(NullLocator())
+    ax.set_yticklabels([f"0.5{_TIMES}", f"1{_TIMES}", f"2{_TIMES}"])
+    ax.axhline(1, color=_INK["axis"], lw=1.6, zorder=0)
+    ax.grid(False)
+    ax.axvspan(landmarks[gastrulation], 1000, color="#f7f2ec", lw=0, zorder=-1)
+    ax.text(
+        landmarks[gastrulation] + 3,
+        limits[0] * 1.04,
+        "gastrulation",
+        color=_INK["secondary"],
+        fontsize=17,
+        style="italic",
+        va="bottom",
+    )
+    for text, minutes in landmarks.items():
+        ax.axvline(minutes, color=_INK["grid"], lw=1.4, zorder=0)
+        ax.text(
+            minutes,
+            limits[1],
+            text,
+            color=_INK["secondary"],
+            fontsize=16,
+            ha="center",
+            va="bottom",
+        )
+
+
+def showcase_gastrula_precision(
+    effects, landmarks, measures=("division time", "orientation")
+):
+    """Showcase figure: divisions become less precise during gastrulation.
+
+    The period effects of the model of variability, for the same tissue
+    and cell size, for the timing and the orientation of the divisions.
+
+    Parameters
+    ----------
+    effects : dict of {str: pandas.DataFrame}
+        For each measure, the result of ``adjusted_effects``.
+    landmarks : dict of {str: float}
+        Names of stages and their minutes post fertilization.
+    measures : tuple of str, default=("division time", "orientation")
+        The measures drawn.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+
+    colors = (_BLUE, _ORANGE)
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "Divisions lose precision as gastrulation starts",
+            "Variability of the divisions, for the same tissue and cell"
+            " size; band: 90% interval",
+        )
+        plot = _showcase_axes(fig, 1.55, 0.95, 9.1, 4.55)
+        last = {
+            m: effects[m][effects[m].factor == "period"]
+            .assign(minutes=lambda t: t.level.astype(float))
+            .sort_values("minutes")
+            .fold.iloc[-1]
+            for m in measures
+        }
+        upper = max(last, key=last.get)
+        for measure, color in zip(measures, colors, strict=True):
+            _period_line(
+                plot,
+                effects[measure],
+                color,
+                measure.capitalize(),
+                0.12 if measure == upper else -0.12,
+            )
+        _period_axes(plot, landmarks)
+        plot.set_xlim(240, 395)
+        plot.set_xlabel("minutes post fertilization")
+        plot.set_ylabel("variability, relative to the average")
+    return fig
+
+
+def showcase_small_contacts(plain, adjusted, landmarks):
+    """Showcase figure: contacts look noisier later because they are smaller.
+
+    The period effects of two models of the variability of contacts, for
+    the same tissue and cell size: with the number of neighbours and the
+    share of small contacts, the rise disappears.
+
+    Parameters
+    ----------
+    plain, adjusted : pandas.DataFrame
+        The results of ``adjusted_effects`` without and with the
+        composition of the contacts.
+    landmarks : dict of {str: float}
+        Names of stages and their minutes post fertilization.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "Contacts only look noisier: cells gain small contacts",
+            "Variability of the contacts, for the same tissue and cell size;"
+            " band: 90% interval",
+        )
+        plot = _showcase_axes(fig, 1.55, 0.95, 8.6, 4.55)
+        _period_line(plot, plain, _GRAY, "As measured")
+        _period_line(plot, adjusted, _BLUE, "Same share of\nsmall contacts")
+        _period_axes(plot, landmarks)
+        plot.set_xlim(240, 395)
+        plot.set_xlabel("minutes post fertilization")
+        plot.set_ylabel("variability, relative to the average")
+    return fig
+
+
+def leave_one_out_effects(tables, embryos, tissues, draws=50):
+    """Tissue effects of the model of variability, without each embryo.
+
+    Parameters
+    ----------
+    tables : dict of {str: pandas.DataFrame}
+        For each measure, the comparisons between embryos that the model
+        uses (see ``adjusted_effects``), with the columns ``tissue``,
+        ``period`` and ``log size``.
+    embryos : list of str
+        The embryos, left out in turn.
+    tissues : list of str
+        The tissues of the model.
+    draws : int, default=50
+        Number of resamplings of each fit.
+
+    Returns
+    -------
+    dict of {str: pandas.DataFrame}
+        For each measure, the fold change of each tissue (rows) when each
+        embryo (columns) is left out.
+    """
+    out = {}
+    for name, table in tables.items():
+        table = table[table.tissue.isin(tissues)]
+        folds = {}
+        for e in embryos:
+            kept = table[(table.embryo != e) & (table.other != e)]
+            result = adjusted_effects(
+                kept,
+                ["tissue", "period"],
+                covariates=["log size"],
+                draws=draws,
+            )
+            folds[e] = (
+                result[result.factor == "tissue"].set_index("level").fold
+            )
+        out[name] = pd.DataFrame(folds)
+    return out
+
+
+def showcase_leave_one_out(folds, tissues=("neural", "mesenchyme")):
+    """Showcase figure: the effects of the tissues hold without any embryo.
+
+    For each measure, the variability of two tissues relative to the
+    average tissue, refitted once without each embryo.
+
+    Parameters
+    ----------
+    folds : dict of {str: pandas.DataFrame}
+        For each measure, the tissue effects (rows) of the model fitted
+        without each embryo (columns).
+    tissues : tuple of str, default=("neural", "mesenchyme")
+        The two tissues drawn.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure.
+    """
+    import matplotlib.pyplot as plt
+
+    low, high = np.log2(0.4), np.log2(3.2)
+    left, right = 3.1, 12.6
+    scale = (right - left) / (high - low)
+    colors = dict(zip(tissues, (_BLUE, _ORANGE), strict=True))
+
+    def where(value):
+        """Horizontal position of a fold change on the figure.
+
+        Parameters
+        ----------
+        value : float or numpy.ndarray
+            The fold change.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            The position, in inches.
+        """
+        return left + (np.log2(value) - low) * scale
+
+    step = 4.5 / len(folds)
+    with plt.rc_context(_showcase_style()):
+        fig, ax = _showcase_canvas(
+            "Leave out any embryo: the same answer",
+            "Variability of two tissues against the average, refitted"
+            " without each embryo in turn",
+        )
+        for tick, text in (
+            (0.5, f"0.5{_TIMES}"),
+            (1, f"1{_TIMES}"),
+            (2, f"2{_TIMES}"),
+        ):
+            ax.plot(
+                [where(tick)] * 2,
+                [0.8, 5.1],
+                color=_INK["axis"] if tick == 1 else _INK["grid"],
+                lw=2 if tick == 1 else 1.4,
+                zorder=0,
+            )
+            _write(
+                ax,
+                where(tick),
+                0.55,
+                text,
+                18,
+                color=_INK["secondary"],
+                ha="center",
+            )
+        for k, (measure, table) in enumerate(folds.items()):
+            y = 5.0 - (k + 0.5) * step
+            _write(ax, left - 0.2, y, measure.capitalize(), 19, ha="right")
+            for tissue in tissues:
+                values = (
+                    table.loc[tissue].dropna().astype(float).values
+                    if tissue in table.index
+                    else []
+                )
+                if len(values) == 0:
+                    continue
+                ax.plot(
+                    where(values),
+                    np.full(len(values), y),
+                    "o",
+                    ms=13,
+                    color=colors[tissue],
+                    alpha=0.55,
+                    mec="white",
+                    mew=1,
+                    ls="none",
+                )
+        for tissue, x, align in (
+            (tissues[0], where(0.55), "center"),
+            (tissues[1], where(2.3), "center"),
+        ):
+            _write(
+                ax,
+                x,
+                5.35,
+                "Neural plate" if tissue == "neural" else tissue.capitalize(),
+                21,
+                weight="bold",
+                color=colors[tissue],
+                ha=align,
+            )
+    return fig
