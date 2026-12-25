@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Errors of the reconstruction</title>
+<style>
+  :root {
+    --ink: #191919; --soft: #666666; --line: #e4e4e4; --hover: #f3f3f3;
+    font: 13px/1.4 system-ui, sans-serif; color: var(--ink);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; min-width: 1000px; min-height: 620px;
+    display: grid; background: #ffffff;
+    grid-template: auto minmax(0, 1fr) auto / 300px minmax(0, 1.5fr) minmax(0, 1fr); }
+  header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; font-variant-numeric: tabular-nums;
+    align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 14px; margin: 0 12px 0 0; }
+  button { font: inherit; color: inherit; background: none; cursor: pointer;
+    border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; }
+  button:hover { background: var(--hover); }
+  button[aria-pressed="false"] { color: var(--soft); text-decoration: line-through; }
+  button[aria-pressed="false"] svg { opacity: 0.4; }
+  button svg { vertical-align: -2px; margin-right: 4px; }
+  #kinds span { display: inline-block; text-align: left; }
+  .push { margin-left: auto; }
+  aside, section { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+  aside { border-right: 1px solid var(--line); }
+  #right { border-left: 1px solid var(--line); }
+  .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+    padding: 6px 10px; color: var(--soft); min-height: 38px; }
+  .bar b { color: var(--ink); font-weight: 600; }
+  .bar button { color: var(--ink); padding: 1px 7px; }
+  .bar input[type="range"] { flex: 1; min-width: 60px; }
+  #list { overflow-y: auto; flex: 1; margin: 0; padding: 0; list-style: none; }
+  #list li { display: grid; grid-template-columns: 18px 1fr auto; gap: 6px;
+    padding: 5px 10px; cursor: pointer; border-top: 1px solid var(--line); }
+  #list li:hover { background: var(--hover); }
+  #list li[aria-selected="true"] { background: #e9e9e9; }
+  #list small { color: var(--soft); white-space: nowrap; }
+  #more { padding: 8px 10px; color: var(--soft); }
+  .panel { position: relative; flex: 1; min-height: 0; }
+  .panel canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  #trees { display: grid; flex: 1; min-height: 0;
+    grid-template: minmax(0, 1fr) 20px 110px / minmax(0, 1fr) 110px; }
+  #trees p { color: var(--soft); font-size: 11px; margin: 0; padding: 3px 6px; }
+  #trees p:first-of-type { text-align: center; white-space: nowrap; }
+  #strip-note { grid-area: 2 / 2 / 4 / 3; }
+  #closeup { border-top: 1px solid var(--line); flex-wrap: nowrap; align-items: flex-start;
+    height: 96px; overflow-y: auto; }
+  #sentence { flex: 1; }
+  #closeup button { white-space: nowrap; }
+  footer { grid-column: 1 / -1; padding: 5px 12px; color: var(--soft);
+    border-top: 1px solid var(--line); }
+  #tip { position: fixed; pointer-events: none; background: var(--ink); color: #ffffff;
+    padding: 4px 8px; border-radius: 5px; max-width: 340px; z-index: 5; }
+  #tip[hidden] { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <span id="kinds"></span>
+  <button class="push" id="reset">Show everything</button>
+</header>
+<aside>
+  <div class="bar"><b id="count"></b><span id="count-note"></span></div>
+  <ul id="list" role="listbox" aria-label="Errors" tabindex="0"></ul>
+  <div id="more" hidden></div>
+</aside>
+<section>
+  <div class="bar" id="crumbs"></div>
+  <div id="trees">
+    <div class="panel"><canvas id="tree" role="img" aria-label="Errors on the trees of the gold standard"></canvas></div>
+    <div class="panel"><canvas id="strip" role="img" aria-label="Errors through time"></canvas></div>
+    <p>The darker a branch, the more of its past is wrong</p>
+    <p id="strip-note"></p>
+    <div class="panel"><canvas id="clones" role="img" aria-label="Errors in each clone"></canvas></div>
+  </div>
+</section>
+<section id="right">
+  <div class="bar" id="space-bar">
+    <b id="now"></b>
+    <button id="when"></button>
+    <input type="range" id="slider" aria-label="Time point">
+    <span id="views"></span>
+  </div>
+  <div class="panel"><canvas id="space" role="img" aria-label="Errors among the cells, in space"></canvas></div>
+  <div class="bar" id="closeup"><span id="sentence"></span><button id="zoom" hidden>Zoom on it</button></div>
+  <div class="panel"><canvas id="local" role="img" aria-label="The two trees around the selected error"></canvas></div>
+</section>
+<footer>Wheel: zoom &middot; drag: move, or turn in space (with shift: move) &middot;
+  drag on the time bars: choose a period &middot; double click on a branch, or click on a clone: look inside it &middot;
+  &uarr;&nbsp;&darr;: previous and next error &middot; &rarr;&nbsp;&larr;: into and out of its clone</footer>
+<div id="tip" hidden></div>
+<script type="application/json" id="data">{{DATA}}</script>
+<script>
+"use strict";
+
+// ---------------------------------------------------------------- the data
+
+const D = JSON.parse(document.getElementById("data").textContent);
+const INK = "#191919", SOFT = "#666666", LINE = "#e4e4e4", GOLD = "#d6d6d6";
+
+/** Read numbers written in base 64. */
+function unpack(text, Type) {
+  const bytes = Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+  return new Type(bytes.buffer);
+}
+
+const time = unpack(D.time, Int32Array), column = unpack(D.x, Float32Array);
+const places = unpack(D.positions, Float32Array), nameOf = unpack(D.name, Int32Array);
+const goldId = unpack(D.gold_id, Float64Array), autoId = unpack(D.auto_id, Float64Array);
+const goldParent = unpack(D.gold_parent, Int32Array), autoParent = unpack(D.auto_parent, Int32Array);
+const lines = unpack(D.lines, Float32Array), levels = unpack(D.levels, Float32Array);
+const kindOf = unpack(D.error_kind, Int32Array), cellOf = unpack(D.error_cell, Int32Array);
+const parentOf = unpack(D.error_parent, Int32Array), foundOf = unpack(D.error_found, Int32Array);
+const affected = unpack(D.error_affected, Int32Array);
+const nItems = time.length, nCells = D.n_cells, nErrors = kindOf.length;
+const [T0, T1] = D.times, SPATIAL = D.n_dimensions > 1;
+const KINDS = D.kinds, isLink = KINDS.map((k) => k.name.endsWith("link"));
+
+/** List the daughters of each item, from their parents. */
+function listDaughters(parents) {
+  const daughters = new Map();
+  parents.forEach((parent, item) => {
+    if (parent < 0) return;
+    if (daughters.has(parent)) daughters.get(parent).push(item);
+    else daughters.set(parent, [item]);
+  });
+  return (item) => daughters.get(item) || [];
+}
+const goldDaughters = listDaughters(goldParent), autoDaughters = listDaughters(autoParent);
+
+// The columns covered by the descendants of each cell; parents come first
+const left = column.slice(0, nCells), right = column.slice(0, nCells);
+for (let i = nCells - 1; i >= 0; i--) {
+  const p = goldParent[i];
+  if (p >= 0) { left[p] = Math.min(left[p], left[i]); right[p] = Math.max(right[p], right[i]); }
+}
+// The first item of each cell: a chain without any division
+const chainOf = new Int32Array(nCells);
+for (let i = 0; i < nCells; i++) {
+  const p = goldParent[i];
+  chainOf[i] = p >= 0 && goldDaughters(p).length === 1 ? chainOf[p] : i;
+}
+const X0 = -1, X1 = Math.max(...D.roots.map((r) => right[r]), 0) + 1;
+const hasAside = cellOf.some((item) => column[item] >= D.aside);
+
+// Errors at each item, and link errors by cell
+const errorsAt = new Map(), linkError = new Map();
+for (let e = 0; e < nErrors; e++) {
+  if (!errorsAt.has(cellOf[e])) errorsAt.set(cellOf[e], []);
+  errorsAt.get(cellOf[e]).push(e);
+  if (isLink[kindOf[e]]) linkError.set(cellOf[e], e);
+}
+
+/** Give the name of a cell. */
+const nameItem = (item) => (item < 0 ? "" : nameOf[item] < 0 ? "false cell" : D.names[nameOf[item]]);
+
+/** Say when and what an error is, in one sentence. */
+const describe = (e) => `t = ${time[cellOf[e]]}: ${D.sentences[e]}`;
+
+/** Give the time point of an error in space. The links of a division end at the one of the daughters. */
+function timeOf(e, last = T1) {
+  const item = cellOf[e], { name } = KINDS[kindOf[e]];
+  if (!name.endsWith("division")) return time[item];
+  const daughters = (name.startsWith("missed") ? goldDaughters : autoDaughters)(item);
+  const next = Math.min(...daughters.map((d) => time[d]));
+  return next <= last ? next : time[item];
+}
+
+/** Give the ids of the cell of an error in the two trees, and its position. */
+function locate(e) {
+  const item = cellOf[e], parts = [];
+  if (goldId[item] >= 0) parts.push(`gold standard ${goldId[item]}`);
+  if (autoId[item] >= 0) parts.push(`reconstruction ${autoId[item]}`);
+  if (SPATIAL) {
+    const at = "xyz".slice(0, D.n_dimensions).split("");
+    parts.push(at.map((name, i) => `${name}\u00a0${+places[3 * item + i].toFixed(1)}`).join(", "));
+  }
+  return parts.join(" \u00b7 ");
+}
+
+// ---------------------------------------------------------------- the state
+
+const XEND = hasAside ? D.aside + 2 : X1;
+const whole = () => ({ x0: X0, x1: XEND, t0: T0 - 2, t1: T1 + 2 });
+const VIEWS = {
+  xy: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+  xz: [[1, 0, 0], [0, 0, 1], [0, -1, 0]],
+  yz: [[0, 1, 0], [0, 0, 1], [1, 0, 0]],
+};
+const state = {
+  kinds: KINDS.map(() => true),
+  tree: whole(),
+  clone: -1, // the clone that is shown, -1 for all
+  space: { turn: VIEWS.xy, x: 0, y: 0, zoom: 1 },
+  now: null, // the time point shown in space, null for all
+  error: -1,
+  duration: 5,
+};
+let visible = []; // the errors that are visible in all the panels
+let center = [0, 0, 0], extent = 1;
+if (SPATIAL) {
+  const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < 3 * nCells; i++) {
+    low[i % 3] = Math.min(low[i % 3], places[i]);
+    high[i % 3] = Math.max(high[i % 3], places[i]);
+  }
+  center = low.map((v, i) => (v + high[i]) / 2);
+  extent = 0; // the diameter, so that nothing is lost when it turns
+  for (let i = 0; i < nCells; i++) {
+    extent = Math.max(extent, 2 * Math.hypot(...center.map((v, d) => places[3 * i + d] - v)));
+  }
+  extent ||= 1;
+}
+
+// ---------------------------------------------------------------- drawing
+
+const canvases = {};
+// Drawn at once, because an empty panel would be visible until the next frame
+const observer = new ResizeObserver((entries) => {
+  for (const { target } of entries) fit(canvases[target.id]);
+  draw();
+});
+for (const id of ["tree", "strip", "clones", "space", "local"]) {
+  const canvas = document.getElementById(id);
+  canvases[id] = { canvas, ctx: canvas.getContext("2d"), w: 0, h: 0 };
+  observer.observe(canvas);
+}
+
+/** Give a canvas the resolution of the screen. */
+function fit(view) {
+  const box = view.canvas.getBoundingClientRect(), ratio = window.devicePixelRatio || 1;
+  view.w = box.width; view.h = box.height;
+  view.canvas.width = Math.round(box.width * ratio);
+  view.canvas.height = Math.round(box.height * ratio);
+  view.ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+}
+
+/** Empty a canvas. */
+function clear({ ctx, w, h }) {
+  ctx.clearRect(0, 0, w, h);
+  ctx.font = "11px system-ui, sans-serif";
+  ctx.lineCap = "round";
+}
+
+/** Draw the symbol of a kind of error. */
+function drawSymbol(ctx, kind, x, y, size) {
+  const { color, marker, filled, scale } = KINDS[kind], r = size * scale;
+  ctx.beginPath();
+  if (marker === "X") {
+    for (const [width, style] of [[r * 1.1, "#ffffff"], [r * 0.7, color]]) {
+      ctx.lineWidth = width; ctx.strokeStyle = style; ctx.beginPath();
+      ctx.moveTo(x - r * 0.7, y - r * 0.7); ctx.lineTo(x + r * 0.7, y + r * 0.7);
+      ctx.moveTo(x - r * 0.7, y + r * 0.7); ctx.lineTo(x + r * 0.7, y - r * 0.7);
+      ctx.stroke();
+    }
+    return;
+  }
+  ctx.arc(x, y, filled ? r : r * 0.85, 0, 2 * Math.PI);
+  if (filled) { ctx.fillStyle = color; ctx.fill(); }
+  ctx.lineWidth = filled ? 0.8 : size * 0.4;
+  ctx.strokeStyle = filled ? "#ffffff" : color; ctx.stroke();
+}
+
+/** Draw a line. */
+function drawLine(ctx, x0, y0, x1, y1, color, width) {
+  ctx.strokeStyle = color; ctx.lineWidth = width;
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+}
+
+/** Draw a circle around the selected error. */
+function drawFocus(ctx, x, y) {
+  ctx.strokeStyle = INK; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.arc(x, y, 14, 0, 2 * Math.PI); ctx.stroke();
+}
+
+/** Cut a name that is too long to be written next to others. */
+const shorten = (name) => (name.length <= 16 ? name : `${name.slice(0, 15)}\u2026`);
+
+/** Choose round values between two limits. */
+function ticks(low, high, count) {
+  const raw = (high - low) / count, power = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map((m) => m * power).find((s) => s >= raw);
+  const values = [];
+  for (let v = Math.ceil(low / step) * step; v <= high + 1e-9; v += step) values.push(+v.toPrecision(10));
+  return values;
+}
+
+/** Count the errors of each kind. */
+function countKinds(errors) {
+  const n = KINDS.map(() => 0);
+  for (const e of errors) n[kindOf[e]]++;
+  return n;
+}
+
+/** Put the largest symbols first, so that they are below the others. */
+const largestFirst = (errors) => [...errors].sort((a, b) => KINDS[kindOf[b]].scale - KINDS[kindOf[a]].scale);
+
+/** Draw the symbols of some errors: the rarest kinds are the largest. */
+function drawErrors(ctx, errors, where, smallest = 1.5) {
+  const n = countKinds(errors);
+  const size = n.map((v) => Math.min(6, Math.max(smallest, 6 - 1.3 * Math.log10(v || 1))));
+  const byKind = KINDS.map(() => []);
+  for (const e of errors) byKind[kindOf[e]].push(e);
+  const order = KINDS.map((_, k) => k).sort((a, b) => size[b] * KINDS[b].scale - size[a] * KINDS[a].scale);
+  for (const kind of order) for (const e of byKind[kind]) {
+    const point = where(e);
+    if (point) drawSymbol(ctx, kind, point[0], point[1], size[kind]);
+  }
+  if (state.error < 0) return;
+  const point = where(state.error);
+  if (!point) return;
+  for (const e of largestFirst(errorsAt.get(cellOf[state.error]))) {
+    if (e === state.error || state.kinds[kindOf[e]]) drawSymbol(ctx, kindOf[e], point[0], point[1], 5.5);
+  }
+  drawFocus(ctx, ...point);
+}
+
+const MARGIN = 44; // on the left of the trees, for the time axis
+/** Place a column and a time point in the panel of the trees. */
+const treeX = (x) => MARGIN + ((x - state.tree.x0) / (state.tree.x1 - state.tree.x0)) * (canvases.tree.w - MARGIN);
+const treeY = (t) => ((t - state.tree.t0) / (state.tree.t1 - state.tree.t0)) * canvases.tree.h;
+
+/** Draw the trees of the gold standard and the errors on them. */
+function drawTree() {
+  const view = canvases.tree, { ctx, w, h } = view, { x0, x1, t0, t1 } = state.tree;
+  clear(view);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(MARGIN, 0, w - MARGIN, h); ctx.clip();
+  ctx.lineWidth = Math.min(2.5, Math.max(0.6, (0.12 * w) / (x1 - x0)));
+  let level = -1;
+  for (let i = 0; i < levels.length; i++) {
+    const [a, s, b, e] = lines.subarray(4 * i, 4 * i + 4);
+    if (levels[i] !== level) {
+      if (level >= 0) ctx.stroke();
+      level = levels[i];
+      const shade = Math.round(205 - 180 * level);
+      ctx.strokeStyle = `rgb(${shade},${shade},${shade})`;
+      ctx.beginPath();
+    }
+    if (Math.max(a, b) < x0 || Math.min(a, b) > x1 || e < t0 || s > t1) continue;
+    ctx.moveTo(treeX(a), treeY(s)); ctx.lineTo(treeX(b), treeY(e));
+  }
+  if (level >= 0) ctx.stroke();
+  if (state.now !== null) drawLine(ctx, MARGIN, treeY(state.now), w, treeY(state.now), "#9c9c9c", 1);
+  // From the parent in the reconstruction to the cell
+  const links = visible.filter((e) => foundOf[e] >= 0 && isLink[kindOf[e]]);
+  ctx.globalAlpha = Math.min(0.8, Math.max(0.05, 3 / Math.sqrt(links.length || 1)));
+  for (const e of links) {
+    drawLine(ctx, treeX(column[foundOf[e]]), treeY(time[foundOf[e]]),
+      treeX(column[cellOf[e]]), treeY(time[cellOf[e]]), KINDS[kindOf[e]].color, 1);
+  }
+  ctx.globalAlpha = 1;
+  drawErrors(ctx, visible, (e) => [treeX(column[cellOf[e]]), treeY(time[cellOf[e]])]);
+  if (hasAside && D.aside <= x1) {
+    ctx.fillStyle = SOFT; ctx.textAlign = "center";
+    const text = "coming from no cell", half = ctx.measureText(text).width / 2 + 4;
+    ctx.fillText(text, Math.min(treeX(D.aside), w - half), Math.max(12, treeY(T0) - 4));
+  }
+  ctx.restore();
+  ctx.fillStyle = SOFT; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  for (const t of ticks(Math.max(t0, T0), Math.min(t1, T1), h / 60)) {
+    if (Number.isInteger(t)) { ctx.fillText(t, MARGIN - 8, treeY(t)); drawLine(ctx, MARGIN - 5, treeY(t), MARGIN - 1, treeY(t), SOFT, 1); }
+  }
+  ctx.textBaseline = "alphabetic";
+}
+
+/** Sum errors by family (cells, links, divisions), and draw them as a bar. */
+const FAMILIES = [...new Set(KINDS.map((k) => k.color))];
+const STACK = [1, 2, 0].map((i) => FAMILIES[i] ?? FAMILIES[0]);
+/** Count the errors of some groups, and the cells. */
+function countBy(groupOf, nGroups) {
+  const errors = STACK.map(() => new Float64Array(nGroups)), cells = new Float64Array(nGroups);
+  for (const e of visible) {
+    const g = groupOf(cellOf[e]);
+    if (g >= 0) errors[STACK.indexOf(KINDS[kindOf[e]].color)][g]++;
+  }
+  for (let i = 0; i < nCells; i++) {
+    if (!isShown(i)) continue;
+    const g = groupOf(i);
+    if (g >= 0) cells[g]++;
+  }
+  // No rate without cells
+  const rate = errors.map((counts) => counts.map((v, g) => (cells[g] ? (100 * v) / cells[g] : 0)));
+  let most = 0;
+  for (let g = 0; g < nGroups; g++) most = Math.max(most, rate[0][g] + rate[1][g] + rate[2][g]);
+  return { rate, most, errors, cells };
+}
+
+let stripGroups = null, cloneGroups = null; // for the tooltips
+/** Draw the errors per 100 cells through time, on the axis of the trees. */
+function drawStrip() {
+  const view = canvases.strip, { ctx, w, h } = view;
+  clear(view);
+  const first = Math.max(T0, Math.ceil(state.tree.t0)), last = Math.min(T1, Math.floor(state.tree.t1));
+  if (last < first) return;
+  const width = Math.max(1, Math.ceil((last - first + 1) / 60));
+  const n = Math.ceil((last - first + 1) / width);
+  const groups = countBy((i) => (time[i] < first || time[i] > last ? -1 : Math.floor((time[i] - first) / width)), n);
+  stripGroups = { ...groups, first, width, n };
+  document.getElementById("strip-note").textContent = `Errors per 100 cells at each time point, up to ${+groups.most.toPrecision(2)}`;
+  const scale = (w - 14) / (groups.most || 1);
+  for (let g = 0; g < n; g++) {
+    let x = 1;
+    const y0 = treeY(first + g * width - 0.5), y1 = treeY(first + (g + 1) * width - 0.5);
+    STACK.forEach((color, s) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y0 + 0.5, groups.rate[s][g] * scale, Math.max(1, y1 - y0 - 1));
+      x += groups.rate[s][g] * scale;
+    });
+  }
+  drawLine(ctx, 0.5, 0, 0.5, h, LINE, 1);
+}
+
+/** Choose the clones to compare: the trees, or the first cells of a single one. */
+function splitClone() {
+  let clones = state.clone >= 0 ? [state.clone] : D.roots;
+  if (clones.length > 1) return clones;
+  const { t0, t1 } = state.tree, isDuring = (i) => time[i] >= t0 && time[i] <= t1;
+  let nShown = 0, nBefore = 0;
+  for (let i = 0; i < nCells; i++) nShown += isDuring(i) && column[i] >= left[clones[0]] && column[i] <= right[clones[0]];
+  // Until they are enough, but they should hold half of the cells
+  while (clones.length < 8) {
+    const following = clones.flatMap((cell) => {
+      const daughters = goldDaughters(cell);
+      if (daughters.length && isDuring(cell)) nBefore++;
+      return daughters.length ? daughters : [cell];
+    });
+    if (following.every((cell, i) => cell === clones[i]) || nBefore > nShown / 2) break;
+    clones = following;
+  }
+  return [...clones].sort((a, b) => column[a] - column[b]);
+}
+
+/** Draw the errors per 100 cells in each clone, below its cells. */
+function drawClones() {
+  const view = canvases.clones, { ctx, w, h } = view;
+  clear(view);
+  const clones = splitClone(), index = new Map(clones.map((c, i) => [c, i]));
+  const cloneOf = new Int32Array(nCells).fill(-1);
+  for (let i = 0; i < nCells; i++) {
+    cloneOf[i] = index.has(i) ? index.get(i) : goldParent[i] >= 0 ? cloneOf[goldParent[i]] : -1;
+  }
+  const groupOf = (i) => cloneOf[i < nCells ? i : anchorOf(i)] ?? -1;
+  const groups = countBy(groupOf, clones.length);
+  cloneGroups = { ...groups, clones };
+  const base = h - 20, scale = (base - 16) / (groups.most || 1);
+  ctx.save(); ctx.beginPath(); ctx.rect(MARGIN, 0, w - MARGIN, h); ctx.clip();
+  let busy = -Infinity;
+  clones.forEach((clone, g) => {
+    const x0 = treeX(left[clone] - 0.45), x1 = treeX(right[clone] + 0.45);
+    let y = base;
+    STACK.forEach((color, s) => {
+      const height = groups.rate[s][g] * scale;
+      ctx.fillStyle = color; ctx.fillRect(x0, y - height, Math.max(1, x1 - x0 - 1), height);
+      y -= height;
+    });
+    const name = shorten(nameItem(clone)), half = ctx.measureText(name).width / 2 + 3, x = (x0 + x1) / 2;
+    if (x - half > busy && x > MARGIN && x < w) {
+      ctx.fillStyle = SOFT; ctx.textAlign = "center"; ctx.fillText(name, x, h - 6); busy = x + half;
+    }
+  });
+  ctx.restore();
+  drawLine(ctx, MARGIN, base + 0.5, w, base + 0.5, LINE, 1);
+  ctx.save(); ctx.translate(14, base / 2 + 4); ctx.rotate(-Math.PI / 2);
+  ctx.fillStyle = SOFT; ctx.textAlign = "center";
+  ctx.fillText("Errors per", 0, 0); ctx.fillText("100 cells", 0, 13);
+  ctx.restore();
+  ctx.fillStyle = SOFT; ctx.textAlign = "right";
+  if (groups.most) ctx.fillText(+groups.most.toPrecision(2), MARGIN - 4, 18);
+  const nOutside = visible.filter((e) => groupOf(cellOf[e]) < 0).length;
+  if (nOutside) ctx.fillText(`+ ${nOutside} errors out of these clones`, w - 6, 10);
+}
+
+/** Give the real cell that a false one comes from. */
+function anchorOf(item) {
+  while (item >= nCells) item = autoParent[item];
+  return item;
+}
+
+/** Turn, move and scale a position, for the panel of space. */
+function project(item) {
+  const { turn, x, y, zoom } = state.space, { w, h } = canvases.space;
+  const p = [0, 1, 2].map((i) => places[3 * item + i] - center[i]);
+  const scale = (zoom * Math.min(w, h) * 0.98) / extent;
+  const [u, v, d] = turn.map((row) => row[0] * p[0] + row[1] * p[1] + row[2] * p[2]);
+  return [w / 2 + (u - x) * scale, h / 2 - (v - y) * scale, d];
+}
+
+/** Tell whether an item is visible in the panel of the trees. */
+const isInTree = (i) => column[i] >= state.tree.x0 && column[i] <= state.tree.x1 && time[i] >= state.tree.t0 && time[i] <= state.tree.t1;
+/** Tell whether an item is visible in the panel of space. */
+function isInSpace(i) {
+  if (!SPATIAL || (state.space.zoom === 1 && !state.space.x && !state.space.y)) return true;
+  const [x, y] = project(i);
+  return x >= 0 && y >= 0 && x <= canvases.space.w && y <= canvases.space.h;
+}
+const isShown = (i) => isInTree(i) && isInSpace(i);
+
+/** Draw the links of the two trees that end at some items. */
+function drawTwoTrees(ctx, items, where, r) {
+  for (const i of items) if (i < nCells && goldParent[i] >= 0) {
+    const a = where(goldParent[i]), b = where(i);
+    if (a && b) drawLine(ctx, a[0], a[1], b[0], b[1], GOLD, r * 1.5);
+  }
+  for (const i of items) {
+    if (autoParent[i] < 0) continue;
+    const a = where(autoParent[i]), b = where(i), wrong = linkError.get(i);
+    if (!a || !b) continue;
+    // Nothing that comes from a false cell is real
+    const color = i < nCells && wrong !== undefined ? KINDS[kindOf[wrong]].color
+      : i >= nCells || autoParent[i] >= nCells ? KINDS[0].color : INK;
+    drawLine(ctx, a[0], a[1], b[0], b[1], color, 1.5);
+  }
+}
+
+/** Draw the cells in space, and the errors among them. */
+function drawSpace() {
+  const view = canvases.space, { ctx, w, h } = view;
+  clear(view);
+  ctx.fillStyle = SOFT; ctx.textAlign = "center";
+  if (!SPATIAL) { ctx.fillText("The cells have no position", w / 2, h / 2); return; }
+  if (state.now === null) {
+    const step = Math.ceil(nCells / 60000);
+    for (const inside of [false, true]) {
+      ctx.fillStyle = inside ? "#b5b5b5" : "#ececec";
+      for (let i = 0; i < nCells; i += step) {
+        if (isInTree(i) !== inside) continue;
+        const [x, y] = project(i);
+        ctx.fillRect(x, y, 1.2, 1.2);
+      }
+    }
+    drawErrors(ctx, visible, (e) => project(cellOf[e]));
+  } else {
+    const items = atTime(state.now), shown = new Set(items);
+    const depth = new Map(items.map((i) => [i, project(i)]));
+    items.sort((a, b) => depth.get(a)[2] - depth.get(b)[2]);
+    drawTwoTrees(ctx, items, project, 4);
+    for (const i of items) if (i < nCells) {
+      const [x, y] = depth.get(i);
+      ctx.fillStyle = isInTree(i) ? "#a9a9a9" : "#e4e4e4";
+      ctx.beginPath(); ctx.arc(x, y, 4, 0, 2 * Math.PI); ctx.fill();
+    }
+    drawErrors(ctx, visible.filter((e) => shown.has(cellOf[e])),
+      (e) => (state.now === time[cellOf[e]] || state.now === timeOf(e) ? project(cellOf[e]) : null), 5);
+    // The names that have enough room, first the ones of the close-up
+    const isNear = (i) => local !== null && local.items.has(i), busy = [];
+    ctx.fillStyle = SOFT; ctx.textAlign = "left";
+    for (const i of items.filter((i) => i < nCells && (isNear(i) || items.length < 40)).sort((a, b) => isNear(b) - isNear(a))) {
+      const [x, y] = depth.get(i), name = shorten(nameItem(i)), end = x + ctx.measureText(name).width + 4;
+      if (busy.some((b) => x < b.end && b.x < end && Math.abs(y - b.y) < 14)) continue;
+      busy.push({ x, end, y });
+      ctx.fillText(name, x + 7, y - 6);
+    }
+  }
+  // The directions
+  "xyz".slice(0, D.n_dimensions).split("").forEach((name, i) => {
+    const u = state.space.turn[0][i] * 22, v = -state.space.turn[1][i] * 22;
+    if (Math.hypot(u, v) < 4) return;
+    drawLine(ctx, 32, h - 32, 32 + u, h - 32 + v, SOFT, 1);
+    ctx.fillStyle = SOFT; ctx.textAlign = "center"; ctx.fillText(name, 32 + u * 1.4, h - 28 + v * 1.4);
+  });
+}
+
+// The items of each time point
+const byTime = new Map();
+time.forEach((t, i) => { if (byTime.has(t)) byTime.get(t).push(i); else byTime.set(t, [i]); });
+const atTime = (t) => [...(byTime.get(t) || [])];
+
+// ---------------------------------------------------------------- the close-up
+
+let local = null; // the tracks around the selected error
+
+/** Choose the tracks to show around an error, and give them a place. */
+function chooseTracks(e) {
+  const focus = cellOf[e], t = time[focus], first = Math.max(T0, t - state.duration), last = Math.min(T1, t + state.duration);
+  const chosen = [focus < nCells ? focus : -1, parentOf[e], foundOf[e]];
+  if (focus >= nCells) { // the real cell a false one leads to, if any
+    let following = [focus];
+    while (following.length && chosen[0] < 0) {
+      following = following.flatMap(autoDaughters).filter((d) => time[d] <= last);
+      const real = following.filter((d) => d < nCells);
+      if (real.length) chosen[0] = Math.min(...real);
+    }
+  }
+  if (SPATIAL) {
+    const away = (i) => Math.hypot(...[0, 1, 2].map((d) => places[3 * i + d] - places[3 * focus + d]));
+    chosen.push(...atTime(t).filter((i) => i < nCells).sort((a, b) => away(a) - away(b)));
+  }
+  const starts = [];
+  chosen.forEach((item, rank) => {
+    if (item < 0 || time[item] < first || (rank > 2 && starts.length > 3)) return;
+    while (goldParent[item] >= 0 && time[goldParent[item]] >= first) item = goldParent[item];
+    if (!starts.includes(item)) starts.push(item);
+  });
+  const x = new Map();
+  let next = 0;
+  /** Give a column to the last cells, and put mothers in the middle. */
+  const layOut = (start, daughters) => {
+    const order = [], stack = [start];
+    while (stack.length) {
+      const item = stack.pop();
+      order.push(item);
+      stack.push(...daughters(item).filter((d) => time[d] <= last).sort((a, b) => column[a] - column[b] || a - b));
+    }
+    for (const item of order.reverse()) {
+      const below = daughters(item).filter((d) => x.has(d)).map((d) => x.get(d));
+      x.set(item, below.length ? below.reduce((a, b) => a + b) / below.length : next++);
+    }
+    next += 0.8;
+  };
+  starts.forEach((start) => layOut(start, goldDaughters));
+  const real = [...x.keys()], falseOnes = new Set(focus >= nCells ? [focus] : []), stack = [...real, ...falseOnes];
+  while (stack.length) {
+    const item = stack.pop();
+    for (const other of [autoParent[item], ...autoDaughters(item)]) {
+      if (other >= nCells && !falseOnes.has(other) && time[other] >= first && time[other] <= last) {
+        falseOnes.add(other); stack.push(other);
+      }
+    }
+  }
+  const falseDaughters = (item) => autoDaughters(item).filter((d) => falseOnes.has(d));
+  [...falseOnes].sort((a, b) => a - b).filter((i) => !falseOnes.has(autoParent[i])).forEach((i) => layOut(i, falseDaughters));
+  return { x, starts, first, last, width: next, items: new Set([...x.keys()]) };
+}
+
+/** Draw the two trees one over the other, around the selected error. */
+function drawLocal() {
+  const view = canvases.local, { ctx, w, h } = view;
+  clear(view);
+  ctx.fillStyle = SOFT; ctx.textAlign = "center";
+  if (!local) { ctx.fillText("Select an error to look at it closely", w / 2, h / 2); return; }
+  const { x, starts, first, last, width } = local;
+  const placeX = (c) => 60 + ((c + 0.5) / Math.max(1, width - 0.8 + 0.2)) * (w - 90);
+  const placeY = (t) => 48 + ((t - first) / Math.max(1, last - first)) * (h - 104);
+  const where = (i) => (x.has(i) ? [placeX(x.get(i)), placeY(time[i])] : null);
+  const focus = cellOf[state.error];
+  drawLine(ctx, 40, placeY(time[focus]), w, placeY(time[focus]), LINE, 1);
+  ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  for (const t of ticks(first, last, h / 40)) if (Number.isInteger(t)) { ctx.fillStyle = SOFT; ctx.fillText(t, 34, placeY(t)); }
+  ctx.textBaseline = "alphabetic";
+  const items = [...x.keys()];
+  drawTwoTrees(ctx, items, where, 4.5);
+  const nameOfItem = (i) => shorten(nameItem(i)), topNames = new Set(starts.map(nameOfItem));
+  const ends = items.filter((i) => i < nCells && !goldDaughters(i).some((d) => x.has(d)) && !topNames.has(nameOfItem(i)));
+  for (const i of items) {
+    const [px, py] = where(i), wrong = linkError.get(i);
+    if (i < nCells) { ctx.fillStyle = "#b0b0b0"; ctx.beginPath(); ctx.arc(px, py, 3.5, 0, 2 * Math.PI); ctx.fill(); }
+    // A wrong link that comes from another track
+    if (wrong !== undefined && foundOf[wrong] >= 0 && !x.has(foundOf[wrong])) {
+      drawLine(ctx, px - 16, py - 12, px, py, KINDS[kindOf[wrong]].color, 1.5);
+      ctx.fillStyle = INK; ctx.textAlign = "right"; ctx.fillText(nameOfItem(foundOf[wrong]), px - 18, py - 10);
+    }
+  }
+  ctx.fillStyle = INK;
+  for (const [named, side, align] of [[starts, -1, "left"], [ends, 1, "right"]]) {
+    const isLong = named.some((i) => nameOfItem(i).length > 5);
+    let busy = -Infinity; // the names that have no room are left out
+    for (const i of [...named].sort((a, b) => x.get(a) - x.get(b))) {
+      const [px, py] = where(i), room = isLong ? 28 : ctx.measureText(nameOfItem(i)).width + 4;
+      if (px - busy < room) continue;
+      busy = px;
+      ctx.save(); ctx.translate(px, py + (side < 0 ? -10 : 18));
+      if (isLong) ctx.rotate(-0.45);
+      ctx.textAlign = isLong ? align : "center"; ctx.fillText(nameOfItem(i), 0, 0); ctx.restore();
+    }
+  }
+  for (const e of largestFirst(items.flatMap((i) => errorsAt.get(i) || []))) drawSymbol(ctx, kindOf[e], ...where(cellOf[e]), 5);
+  drawFocus(ctx, ...where(focus));
+  ctx.textAlign = "left"; ctx.fillStyle = SOFT;
+  drawLine(ctx, 14, h - 9, 34, h - 9, GOLD, 6); ctx.fillText("gold standard", 40, h - 5);
+  drawLine(ctx, 130, h - 9, 150, h - 9, INK, 1.5); ctx.fillText("reconstruction", 156, h - 5);
+}
+
+// ---------------------------------------------------------------- the texts
+
+/** Make the symbol of a kind of error, for the text. */
+function symbolImage(kind) {
+  const { color, marker, filled } = KINDS[kind];
+  const image = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  image.setAttribute("width", 12); image.setAttribute("height", 12); image.setAttribute("viewBox", "0 0 12 12");
+  const shape = document.createElementNS(image.namespaceURI, marker === "X" ? "path" : "circle");
+  const attributes = marker === "X" ? { d: "M2 2L10 10M2 10L10 2", stroke: color, "stroke-width": 3 }
+    : { cx: 6, cy: 6, r: filled ? 5 : 4, fill: filled ? color : "none", stroke: color, "stroke-width": filled ? 0 : 2 };
+  for (const [key, value] of Object.entries(attributes)) shape.setAttribute(key, value);
+  image.append(shape);
+  return image;
+}
+
+/** Make an element that contains some text. */
+function element(tag, text, properties = {}) {
+  const made = Object.assign(document.createElement(tag), properties);
+  made.textContent = text;
+  return made;
+}
+
+const kindButtons = KINDS.map((kind, k) => {
+  const button = element("button", "");
+  button.append(symbolImage(k), element("span", ""));
+  button.addEventListener("click", () => { state.kinds[k] = !state.kinds[k]; render(); });
+  document.getElementById("kinds").append(button, " ");
+  return button;
+});
+const total = KINDS.map((_, k) => kindOf.reduce((n, kind) => n + (kind === k), 0));
+
+kindButtons.forEach(({ lastChild: text }, k) => { // always the same width, the page would move otherwise
+  text.textContent = `${KINDS[k].name} ${total[k]} of ${total[k]}`;
+  text.style.minWidth = `${Math.ceil(text.getBoundingClientRect().width)}px`;
+});
+
+/** Write the number of errors of each kind, and which ones are shown. */
+function writeKinds() {
+  const n = countKinds(visible);
+  kindButtons.forEach((button, k) => {
+    button.setAttribute("aria-pressed", state.kinds[k]);
+    button.lastChild.textContent = `${KINDS[k].name} ${n[k] < total[k] && state.kinds[k] ? `${n[k]} of ` : ""}${total[k]}`;
+  });
+}
+
+const LONGEST = 400;
+let listStart = 0; // the rank of the first error that is listed
+/** List the visible errors, the ones that affect the most cells first. */
+function writeList() {
+  const list = document.getElementById("list"), more = document.getElementById("more");
+  const all = visible.length === nErrors;
+  document.getElementById("count").textContent = `${visible.length} error${visible.length === 1 ? "" : "s"}`;
+  document.getElementById("count-note").textContent = all ? "the most serious first" : `shown, of ${nErrors}`;
+  // The selected error is always listed
+  const at = visible.indexOf(state.error);
+  if (at < 0) listStart = 0;
+  else if (at < listStart || at >= listStart + LONGEST) listStart = Math.max(0, at - LONGEST / 2);
+  list.replaceChildren(...visible.slice(listStart, listStart + LONGEST).map((e) => {
+    const row = element("li", "", { onclick: () => select(e), ondblclick: () => zoomOn(e) });
+    row.setAttribute("role", "option"); row.setAttribute("aria-selected", e === state.error);
+    row.id = `error-${e}`;
+    const text = element("span", `${D.sentences[e]} `);
+    text.append(element("small", `t = ${time[cellOf[e]]}`));
+    row.append(symbolImage(kindOf[e]), text, element("small", affected[e] > 1 ? `${affected[e]} cells` : ""));
+    return row;
+  }));
+  list.setAttribute("aria-activedescendant", at < 0 ? "" : `error-${state.error}`);
+  more.hidden = visible.length <= LONGEST;
+  more.textContent = `${LONGEST} are listed: zoom in to see the others`;
+}
+
+/** List a cell and the ones it descends from, the first one first. */
+function listAncestors(item) {
+  const path = [];
+  for (let i = item; i >= 0; i = goldParent[chainOf[i]]) path.unshift(chainOf[i]);
+  return path;
+}
+
+const bar = document.getElementById("crumbs"), period = element("span", "", { className: "push" });
+let written; // the clone whose name is written
+/** Write the clone that is shown, and the ones it is in. */
+function writeCrumbs() {
+  const { t0, t1 } = state.tree;
+  period.textContent = `time points ${Math.max(T0, Math.ceil(t0))} to ${Math.min(T1, Math.floor(t1))}`;
+  if (written === state.clone) return; // the buttons keep the focus of the keyboard
+  written = state.clone;
+  const hadFocus = bar.contains(document.activeElement);
+  const crumbs = [element("button", "All", { onclick: () => enter(-1) })];
+  for (const i of listAncestors(state.clone)) {
+    crumbs.push(element("span", "\u203a"), element("button", nameItem(i), { onclick: () => enter(i) }));
+  }
+  bar.replaceChildren(...crumbs, period);
+  if (hadFocus) crumbs.at(-1).focus();
+}
+
+/** Write what is shown in space, and the selected error. */
+function writeRight() {
+  const slider = document.getElementById("slider"), e = state.error;
+  document.getElementById("now").textContent = state.now === null ? "All time points" : `t = ${state.now}`;
+  document.getElementById("when").textContent = state.now === null ? "Show only one" : "Show all of them";
+  if (state.now !== null) slider.value = state.now;
+  document.getElementById("zoom").hidden = e < 0;
+  const sentence = document.getElementById("sentence");
+  if (e < 0) { sentence.textContent = "No error selected"; return; }
+  sentence.replaceChildren(
+    element("b", describe(e) + (affected[e] > 1 ? ` (${affected[e]} cells affected)` : "")),
+    document.createElement("br"),
+    element("small", locate(e)),
+  );
+}
+
+// ---------------------------------------------------------------- the actions
+
+/** Draw and write everything. */
+function draw() {
+  // Out of the clone, it is not the one that is shown any more
+  const { clone, tree: v } = state;
+  if (clone >= 0 && (v.x0 < left[clone] - 0.61 || v.x1 > right[clone] + 0.61)) state.clone = -1;
+  visible = [];
+  for (let e = 0; e < nErrors; e++) if (state.kinds[kindOf[e]] && isShown(cellOf[e])) visible.push(e);
+  drawTree(); drawStrip(); drawClones(); drawSpace(); drawLocal();
+  writeKinds(); writeList(); writeCrumbs(); writeRight();
+}
+
+let waiting = false;
+/** Draw everything again, once for all the changes of the moment. */
+function render() {
+  if (waiting) return;
+  waiting = true;
+  requestAnimationFrame(() => { waiting = false; draw(); });
+}
+
+/** Select an error, -1 for none. */
+function select(e) {
+  state.error = e;
+  local = e >= 0 ? chooseTracks(e) : null;
+  state.now = e >= 0 ? timeOf(e, local.last) : null;
+  render();
+  requestAnimationFrame(() => document.querySelector('#list [aria-selected="true"]')?.scrollIntoView({ block: "nearest" }));
+}
+
+/** Show a clone only, -1 for everything, and all of it in space. */
+function enter(clone) {
+  state.clone = clone;
+  Object.assign(state.space, { x: 0, y: 0, zoom: 1 });
+  if (clone < 0) state.tree = whole();
+  else {
+    // Not up to the next clone, which is one column away
+    state.tree = { x0: left[clone] - 0.6, x1: right[clone] + 0.6, t0: time[clone] - 0.9, t1: T1 + 2 };
+  }
+  render();
+}
+
+/** Zoom on an error, in the trees and in space. */
+function zoomOn(e) {
+  if (e !== state.error) select(e);
+  const item = cellOf[e], t = time[item];
+  const columns = [item, foundOf[e]].filter((i) => i >= 0).map((i) => column[i]);
+  state.tree = { x0: Math.min(...columns) - 6, x1: Math.max(...columns) + 6, t0: t - 12, t1: t + 12 };
+  if (SPATIAL) {
+    const p = [0, 1, 2].map((i) => places[3 * item + i] - center[i]);
+    [state.space.x, state.space.y] = state.space.turn.map((row) => row[0] * p[0] + row[1] * p[1] + row[2] * p[2]);
+    state.space.zoom = 2.5;
+  }
+  render();
+}
+
+/** Show everything again. The selected error remains. */
+function reset() {
+  Object.assign(state, { kinds: KINDS.map(() => true), now: null });
+  enter(-1);
+}
+
+/** Change the limits of an axis around a value, within some bounds. */
+function zoomAxis(low, high, value, factor, min, max, smallest) {
+  const size = Math.max(smallest, Math.min(max - min, (high - low) * factor));
+  const start = Math.min(max - size, Math.max(min, value - ((value - low) / (high - low)) * size));
+  return [start, start + size];
+}
+
+/** Follow the pointer from a press of the main button to its release. */
+function follow(canvas, move, release = () => {}) {
+  let down = null, last = null, moved = false;
+  canvas.addEventListener("pointerdown", (event) => {
+    if (event.button) return;
+    down = last = event; moved = false;
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    if (!down) return;
+    moved ||= Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) > 3;
+    if (moved) move(event, event.clientX - last.clientX, event.clientY - last.clientY, down);
+    last = event;
+  });
+  canvas.addEventListener("pointerup", (event) => { if (down) release(event, moved, down); });
+  canvas.addEventListener("lostpointercapture", () => { down = null; }); // after a release, or if it is interrupted
+}
+
+/** Find the visible error under the pointer. */
+function errorUnder(event, where) {
+  let best = -1, nearest = 10;
+  for (const e of visible) {
+    const point = where(e);
+    if (!point) continue;
+    const away = Math.hypot(point[0] - event.offsetX, point[1] - event.offsetY);
+    if (away < nearest) { nearest = away; best = e; }
+  }
+  return best;
+}
+const inTheTree = (e) => [treeX(column[cellOf[e]]), treeY(time[cellOf[e]])];
+const inTheSpace = (e) => (SPATIAL && (state.now === null || time[cellOf[e]] === state.now) ? project(cellOf[e]) : null);
+
+const tip = document.getElementById("tip");
+/** Show some text next to the pointer. */
+function say(event, text) {
+  tip.hidden = !text;
+  if (!text) return;
+  tip.textContent = text;
+  tip.style.left = `${Math.min(event.clientX + 14, window.innerWidth - tip.offsetWidth - 8)}px`;
+  tip.style.top = `${Math.min(event.clientY + 14, window.innerHeight - tip.offsetHeight - 8)}px`;
+}
+/** Write the numbers of a bar. */
+function sayGroup(event, groups, g, title) {
+  if (!groups || !(g >= 0 && g < groups.cells.length)) { say(event, ""); return; }
+  const n = groups.errors.reduce((sum, counts) => sum + counts[g], 0);
+  const [links, divisions, cells] = groups.errors.map((counts) => counts[g]);
+  say(event, `${title(g)}: ${n} errors for ${groups.cells[g]} cells (links ${links}, divisions ${divisions}, cells ${cells})`);
+}
+
+const tree = canvases.tree.canvas, space = canvases.space.canvas, strip = canvases.strip.canvas, cloneBars = canvases.clones.canvas;
+/** Give the column and the time point under the pointer. */
+const under = (event) => [
+  state.tree.x0 + ((event.offsetX - MARGIN) / (canvases.tree.w - MARGIN)) * (state.tree.x1 - state.tree.x0),
+  state.tree.t0 + (event.offsetY / canvases.tree.h) * (state.tree.t1 - state.tree.t0),
+];
+tree.addEventListener("wheel", (event) => {
+  event.preventDefault();
+  const [x, t] = under(event), factor = Math.exp(event.deltaY * 0.002), v = state.tree;
+  [v.x0, v.x1] = zoomAxis(v.x0, v.x1, x, factor, X0, XEND, 3);
+  [v.t0, v.t1] = zoomAxis(v.t0, v.t1, t, factor, T0 - 2, T1 + 2, 4);
+  render();
+}, { passive: false });
+follow(tree, (event, dx, dy) => {
+  const v = state.tree;
+  const x = (-dx / (canvases.tree.w - MARGIN)) * (v.x1 - v.x0), t = (-dy / canvases.tree.h) * (v.t1 - v.t0);
+  [v.x0, v.x1] = zoomAxis(v.x0 + x, v.x1 + x, v.x0 + x, 1, X0, XEND, 3);
+  [v.t0, v.t1] = zoomAxis(v.t0 + t, v.t1 + t, v.t0 + t, 1, T0 - 2, T1 + 2, 4);
+  render();
+}, (event, moved) => { if (!moved) { const e = errorUnder(event, inTheTree); if (e >= 0) select(e); } });
+/** Find the real cell the closest to the pointer, at its time point. */
+function cellUnder(event) {
+  const [x, t] = under(event);
+  let best = -1, nearest = Infinity;
+  for (const i of byTime.get(Math.round(t)) || []) {
+    const away = Math.abs(column[i] - x);
+    if (i < nCells && away < nearest) { nearest = away; best = i; }
+  }
+  return best;
+}
+tree.addEventListener("dblclick", (event) => { const i = cellUnder(event); if (i >= 0) enter(chainOf[i]); });
+tree.addEventListener("pointermove", (event) => {
+  if (event.buttons) return say(event, "");
+  const e = errorUnder(event, inTheTree), i = cellUnder(event);
+  const isClose = i >= 0 && Math.abs(treeX(column[i]) - event.offsetX) < 8;
+  say(event, e >= 0 ? describe(e) : isClose ? `t = ${time[i]}: ${nameItem(i)}` : "");
+});
+
+follow(strip, (event, dx, dy, down) => {
+  const { ctx, w } = canvases.strip;
+  drawStrip();
+  ctx.fillStyle = "rgba(25, 25, 25, 0.15)";
+  ctx.fillRect(0, Math.min(down.offsetY, event.offsetY), w, Math.abs(event.offsetY - down.offsetY));
+}, (event, moved, down) => {
+  const at = [down, event].map((e) => state.tree.t0 + (e.offsetY / canvases.strip.h) * (state.tree.t1 - state.tree.t0)).sort((a, b) => a - b);
+  if (moved && at[1] - at[0] >= 1) Object.assign(state.tree, { t0: Math.max(T0 - 2, at[0]), t1: Math.min(T1 + 2, at[1]) });
+  else state.now = Math.min(T1, Math.max(T0, Math.round(at[0])));
+  render();
+});
+strip.addEventListener("pointermove", (event) => {
+  if (event.buttons || !stripGroups) return say(event, "");
+  const t = state.tree.t0 + (event.offsetY / canvases.strip.h) * (state.tree.t1 - state.tree.t0);
+  const { first, width } = stripGroups;
+  sayGroup(event, stripGroups, Math.floor((t + 0.5 - first) / width),
+    (g) => (width === 1 ? `t = ${first + g}` : `t = ${first + g * width} to ${Math.min(T1, first + (g + 1) * width - 1)}`));
+});
+
+/** Find the clone whose bar is under the pointer. */
+const cloneUnder = (event) => (cloneGroups ? cloneGroups.clones.findIndex((c) => {
+  const [x] = under(event);
+  return x >= left[c] - 0.5 && x <= right[c] + 0.5;
+}) : -1);
+cloneBars.addEventListener("click", (event) => { const g = cloneUnder(event); if (g >= 0) enter(cloneGroups.clones[g]); });
+cloneBars.addEventListener("pointermove", (event) => sayGroup(event, cloneGroups, cloneUnder(event), (g) => nameItem(cloneGroups.clones[g])));
+
+space.addEventListener("wheel", (event) => {
+  event.preventDefault();
+  const s = state.space, { w, h } = canvases.space, before = s.zoom;
+  s.zoom = Math.min(60, Math.max(1, s.zoom * Math.exp(-event.deltaY * 0.002)));
+  if (s.zoom === 1) { s.x = 0; s.y = 0; }
+  else {
+    // The point under the pointer does not move
+    const unit = extent / (Math.min(w, h) * 0.98), change = unit / before - unit / s.zoom;
+    s.x += (event.offsetX - w / 2) * change; s.y -= (event.offsetY - h / 2) * change;
+  }
+  render();
+}, { passive: false });
+follow(space, (event, dx, dy) => {
+  const s = state.space, { w, h } = canvases.space;
+  if (event.shiftKey || D.n_dimensions < 3) {
+    const unit = extent / (s.zoom * Math.min(w, h) * 0.98);
+    s.x -= dx * unit; s.y += dy * unit;
+  } else {
+    const a = dx * 0.008, b = dy * 0.008, [r0, r1, r2] = s.turn;
+    // Around the vertical axis of the screen, then around the horizontal one
+    const u = r0.map((v, i) => Math.cos(a) * v + Math.sin(a) * r2[i]), d = r0.map((v, i) => Math.cos(a) * r2[i] - Math.sin(a) * v);
+    s.turn = [u, r1.map((v, i) => Math.cos(b) * v - Math.sin(b) * d[i]), r1.map((v, i) => Math.sin(b) * v + Math.cos(b) * d[i])];
+  }
+  render();
+}, (event, moved) => { if (!moved) { const e = errorUnder(event, inTheSpace); if (e >= 0) select(e); } });
+space.addEventListener("pointermove", (event) => {
+  if (event.buttons) return say(event, "");
+  const e = errorUnder(event, inTheSpace);
+  if (e >= 0) return say(event, describe(e));
+  if (state.now === null || !SPATIAL) return say(event, "");
+  const cell = atTime(state.now).find((i) => { const [x, y] = project(i); return Math.hypot(x - event.offsetX, y - event.offsetY) < 6; });
+  say(event, cell === undefined ? "" : nameItem(cell));
+});
+for (const { canvas } of Object.values(canvases)) canvas.addEventListener("pointerleave", (event) => say(event, ""));
+
+let turned = 0; // a wheel turns by large steps, a trackpad by many small ones
+canvases.local.canvas.addEventListener("wheel", (event) => {
+  event.preventDefault();
+  if (state.error < 0) return;
+  turned += event.deltaY;
+  const steps = Math.trunc(turned / 40);
+  if (!steps) return;
+  turned -= 40 * steps;
+  state.duration = Math.min(25, Math.max(2, state.duration + steps));
+  local = chooseTracks(state.error);
+  render();
+}, { passive: false });
+
+/** Go into the clones of the selected error, or out of them. */
+function enterNext(step) {
+  const path = state.error < 0 ? [] : listAncestors(anchorOf(cellOf[state.error]));
+  const at = path.indexOf(state.clone) + step;
+  if (step < 0 && state.clone >= 0) enter(path[at] ?? -1);
+  else if (step > 0 && at < path.length) enter(path[at]);
+}
+
+document.addEventListener("keydown", (event) => {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  const { key } = event, isSlider = event.target.type === "range";
+  if (key === "Escape") return select(-1);
+  if ((key === "ArrowLeft" || key === "ArrowRight") && !isSlider) {
+    event.preventDefault();
+    enterNext(key === "ArrowLeft" ? -1 : 1);
+  }
+  if (key !== "ArrowDown" && key !== "ArrowUp") return;
+  event.preventDefault();
+  // The errors are numbered in the order of the list
+  const next = key === "ArrowDown" ? visible.find((e) => e > state.error) : visible.findLast((e) => e < state.error);
+  if (next !== undefined) select(next);
+});
+document.getElementById("zoom").addEventListener("click", () => zoomOn(state.error));
+document.getElementById("reset").addEventListener("click", reset);
+document.getElementById("when").addEventListener("click", () => {
+  state.now = state.now === null ? +document.getElementById("slider").value : null;
+  render();
+});
+const slider = document.getElementById("slider");
+Object.assign(slider, { min: T0, max: T1, value: Math.round((T0 + T1) / 2) });
+slider.addEventListener("input", () => { state.now = +slider.value; render(); });
+if (D.n_dimensions === 3) for (const [name, turn] of Object.entries(VIEWS)) {
+  document.getElementById("views").append(element("button", name, { onclick: () => { state.space.turn = turn; render(); } }), " ");
+}
+document.getElementById("title").textContent = D.title || "Errors of the reconstruction";
+</script>
+</body>
+</html>

@@ -16,6 +16,7 @@ Using LineageTree the user can:
 - [Import any tracking format](./loaders.md)
 - Perform [spatial](./spatial.md) analysis on the data
 - Perform [unordered tree edit distance analysis](./uted.md) using different heuristics 
+- [Measure the quality of a reconstruction](./quality.md) compared to a gold standard, and see where its errors are
 - [Visualize lineages](./viz.md) imported
 
 ---

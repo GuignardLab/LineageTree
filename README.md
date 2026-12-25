@@ -15,6 +15,7 @@ Full documentation: [guignardlab.github.io/LineageTree](https://guignardlab.gith
 
 - **Multi-format I/O** — read from TGMM, MaMuT/TrackMate, Mastodon, ASTEC, SVF, SWC, BMF, and CSV; export to pickle (`.lT`), SVG, or Tulip (`.tlp`)
 - **Tree analysis** — unordered tree edit distance (UTED), dynamic time warping (DTW), chain extraction, depth computation
+- **Reconstruction quality** — compare an automatic tracking to a gold standard: scores for the cells, links, divisions and whole lineages, and maps of the errors in the lineage, time and space
 - **Spatial analysis** — KD-tree indexing, Gabriel graphs, k-nearest neighbours, spatial density
 - **Trajectory manipulation** — smooth trajectories, stabilise positions across time points
 - **Visualization** — lineage plots, subtree views, DTW heatmaps, chain histograms
@@ -139,6 +140,21 @@ dist = lT.unordered_tree_edit_distance(node_a, node_b)
 
 # Dynamic time warping on trajectories
 score, path = lT.dtw(node_a, node_b)
+```
+
+### Quality of a reconstruction
+
+```python notest
+from lineagetree import ReconstructionQuality
+
+# Compare an automatic tracking to its curated version
+quality = ReconstructionQuality(gold_standard, reconstruction)
+quality.summary()
+
+# Where are the errors, and what are they?
+quality.errors()
+quality.plot_errors()
+quality.explore_errors("errors.html")  # interactive page
 ```
 
 ### Spatial analysis

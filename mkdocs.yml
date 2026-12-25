@@ -128,4 +128,5 @@ nav:
     - Uted: uted.md
     - Dynamic Time Warping: dtw.md
     - Spatial: spatial.md
+    - Quality of a reconstruction: quality.md
   # - API Reference: api.md
