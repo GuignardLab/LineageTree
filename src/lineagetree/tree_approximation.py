@@ -13,6 +13,7 @@ from __future__ import annotations
 import warnings
 from abc import ABC, abstractmethod
 from enum import Enum
+from functools import cached_property
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -77,7 +78,6 @@ class TreeApproximationTemplate(ABC):
             If ``time_scale <= 0``.
         """
         self.lT: LineageTree = lT
-        self.internal_ids = max(self.lT.nodes)
         self.root: int = root
         self.downsample: int = downsample
         self.end_time: int = end_time if end_time else self.lT.t_e
@@ -92,6 +92,11 @@ class TreeApproximationTemplate(ABC):
         )
         self.tree: tuple = self.get_tree()
         self.edist = self._edist_format(self.tree[0])
+
+    @cached_property
+    def internal_ids(self) -> int:
+        """Largest id in use, among the real and the synthetic nodes."""
+        return max(self.lT.nodes)
 
     def get_next_id(self) -> int:
         """Return the next available internal node id for synthetic nodes.

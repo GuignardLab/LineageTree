@@ -1,11 +1,13 @@
 """LineageTree: representation and analysis of cell lineage trees.
 
-This package exposes two classes:
+This package exposes three classes:
 
 - [`LineageTree`][lineagetree.LineageTree] holds one dataset (a forest of
   lineage trees) and provides navigation, plotting and comparison methods;
 - [`LineageTreeManager`][lineagetree.LineageTreeManager] holds several
-  ``LineageTree`` objects to compare lineages across datasets.
+  ``LineageTree`` objects to compare lineages across datasets;
+- [`ReconstructionQuality`][lineagetree.ReconstructionQuality] compares a
+  reconstructed ``LineageTree`` to a gold standard.
 
 It also exposes one ``read_from_*`` loader per supported file format, and
 ``LOADERS``, which lists the loaders by file extension.
@@ -29,10 +31,12 @@ from ._io._loaders import (
     LOADERS,
 )
 from .lineage_tree_manager import LineageTreeManager
+from .measure.quality import ReconstructionQuality
 
 __all__ = (
     "LineageTree",
     "LineageTreeManager",
+    "ReconstructionQuality",
     "read_from_tgmm_xml",
     "read_from_txt_for_celegans_BAO",
     "read_from_ASTEC",

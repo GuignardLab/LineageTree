@@ -64,6 +64,14 @@ lT = LineageTree(successors= {i:[i+1] for i in range(10)})
     <p><strong>Time resolution:</strong> The duration represented by one timepoint. Useful for comparing different lineages. This value can be accessed via <code>lT.time_resolution</code>.</p>
   </li>
 
+  <li>
+    <p><strong>Clone:</strong> A cell at a given timepoint, together with all its descendants. The nodes of a clone can be accessed with <code>lT.get_subtree_nodes(n)</code>.</p>
+  </li>
+
+  <li>
+    <p><strong>Gold standard:</strong> The curated version of a dataset, considered as true, to which an automatic reconstruction is compared. See <a href="../quality/">Quality of a reconstruction</a>.</p>
+  </li>
+
 </ul>
 
 
